@@ -1,0 +1,2 @@
+# sortowniaOdpadow
+Operating Systems project
