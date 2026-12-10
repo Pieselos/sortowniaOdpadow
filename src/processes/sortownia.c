@@ -24,7 +24,7 @@ int main(){
     }
 
     waitpid(pid_logger, NULL, 0);
-    // mq_destroy(&logger_mq);
+    mq_destroy(&logger_mq);
     printf("Usunieto kolejke\n");
     return 0;    
 } 
