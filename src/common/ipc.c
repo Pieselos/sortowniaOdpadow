@@ -9,6 +9,7 @@
 #include <stdio.h>      
 #include <stdlib.h>
 #include <unistd.h>
+#include <string.h>
 
 mq_struct mq_create(void){
     mq_struct result;
@@ -45,10 +46,59 @@ int mq_destroy(mq_struct *obj){
     if (obj->name[0] != '\0'){
         if (mq_unlink(obj->name) == -1 && errno != ENOENT){
             perror("Cannot unlink message queue");
-            status = -1;
+            status = -1;            
         }
         obj->name[0] = '\0';
     }
     return status;
 
 }
+
+ssize_t mq_read(const mq_struct *mq, char *buffer, size_t buff_size){
+    if (mq == NULL || mq->fd == (mqd_t)-1 || buffer == NULL || buff_size < MAX_MSG_SIZE ){
+        errno = EINVAL;
+        return -1;
+    }
+    ssize_t msg_len = mq_receive(mq->fd, buffer, buff_size, NULL);
+    if(msg_len == -1){
+        if (errno != EINTR && errno != EAGAIN){
+            perror("Cannot recieve message from mq");
+        }
+        return -1;
+    }
+    if ((size_t)msg_len < buff_size){
+        buffer[msg_len] = '\0';
+    }else{
+        buffer[buff_size - 1] = '\0';
+    }
+    return msg_len;
+}
+
+int mq_write(const mq_struct *mq,const char *buffer){    
+    mq_write_prio(mq,buffer,0);
+}
+
+int mq_write_prio(const mq_struct *mq, const char *buffer, unsigned int priority){    
+    if (mq == NULL || mq->fd == (mqd_t)-1 || buffer == NULL){
+        errno = EINVAL;
+        return -1;
+    }
+    
+    size_t msg_len = strlen(buffer) + 1;
+    if (msg_len > MAX_MSG_SIZE){
+        errno = EMSGSIZE;
+        return -1;
+    }
+    if (mq_send(mq->fd, buffer, msg_len, priority) == -1){
+        if(errno != EINTR && errno != EAGAIN){
+            perror("Cannot sent message to mq");
+        }
+        return -1;
+    }
+
+    return 0;
+
+}
+
+
+
