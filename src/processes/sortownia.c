@@ -8,7 +8,10 @@
 #include <sys/wait.h>
 
 int main(){
-    mq_struct logger_mq = mq_create();   
+    mq_struct logger_mq;
+    if(mq_create(&logger_mq) == -1){
+        exit(ERR_MSQCREATE);
+    }
     printf("Storzono kolejke\n");
     if(setenv("LOGGER_MQ", logger_mq.name, 1) == -1){
             perror("Cannot change env value");

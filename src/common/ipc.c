@@ -11,23 +11,31 @@
 #include <unistd.h>
 #include <string.h>
 
-mq_struct mq_create(void){
-    mq_struct result;
+int mq_create(mq_struct *mq){
+    if (mq == NULL){
+        errno = EINVAL;
+        return -1;
+    }
+
+    mq->fd = (mqd_t)-1;
+    mq->name[0] = '\0';
+
     struct mq_attr attr;
     attr.mq_flags = 0;
     attr.mq_maxmsg = MAX_MSG_COUNT;
     attr.mq_msgsize = MAX_MSG_SIZE;
     attr.mq_curmsgs = 0;
-    pid_t PID = getpid(); 
-    snprintf(result.name,sizeof(result.name),"/sortownia_odpadow_%d",PID);
-    mqd_t mq = mq_open(result.name, O_CREAT | O_RDONLY, 0600, &attr);
-    if (mq == (mqd_t)-1){
-        perror("Cannot create message queue");
-        exit(ERR_MSQCREATE);
-    }
-    result.fd = mq;
-    return(result);
 
+    pid_t PID = getpid(); 
+    snprintf(mq->name, sizeof(mq->name), "/sortownia_odpadow_%d", PID);
+    mqd_t fd = mq_open(mq->name, O_CREAT | O_RDONLY, 0600, &attr);
+    if (fd == (mqd_t)-1){
+        perror("Cannot create message queue");
+        mq->name[0] = '\0';
+        return -1;
+    }
+    mq->fd = fd;
+    return 0;
 }
 
 int mq_destroy(mq_struct *obj){
@@ -75,7 +83,7 @@ ssize_t mq_read(const mq_struct *mq, char *buffer, size_t buff_size){
 }
 
 int mq_write(const mq_struct *mq,const char *buffer){    
-    mq_write_prio(mq,buffer,0);
+    return mq_write_prio(mq,buffer,0);
 }
 
 int mq_write_prio(const mq_struct *mq, const char *buffer, unsigned int priority){    
@@ -100,5 +108,44 @@ int mq_write_prio(const mq_struct *mq, const char *buffer, unsigned int priority
 
 }
 
+int mq_connect(mq_struct *mq, const char *name, int flags){
+    if(name == NULL || mq == NULL || name[0] != '/'){
+        errno = EINVAL;
+        return -1;
+    }
+    mq->fd = (mqd_t)-1;
+    mq->name[0] = '\0';
+
+    if (strlen(name) >= sizeof(mq->name)) {
+        errno = ENAMETOOLONG;
+        return -1;
+    }
+
+    mqd_t fd = mq_open(name, flags);
+    if(fd == (mqd_t)-1){
+        perror("Cannot connect to message queue");
+        return -1;
+    }
+    
+    mq->fd = fd;
+    snprintf(mq->name,MQ_NAME_LEN,"%s",name);
+    return 0;
+}
+
+int mq_disconnect(mq_struct* mq){
+    if(mq == NULL){
+        return -1;
+    }
+    int status = 0;
+    if (mq->fd != (mqd_t) -1){
+        if (mq_close(mq->fd) == -1){
+            perror("Cannot close message queue");
+            status = -1;
+        }
+        mq->fd = (mqd_t)-1;
+    }
+    mq->name[0] = '\0';
+    return status;
+}
 
 
