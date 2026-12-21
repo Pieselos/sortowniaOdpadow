@@ -6,5 +6,7 @@ typedef enum {
     ERR_MSQCONNECT,
     ERR_ENV_CHANGE,
     ERR_LOGGER_EXEC,
-    ERR_NOENV
+    ERR_NOENV,
+    ERR_LOG_OPEN,
+    ERR_SIGNAL
 } ErrCode;
