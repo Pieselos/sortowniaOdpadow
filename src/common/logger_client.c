@@ -55,20 +55,23 @@ static void format_and_print_stdout(
     char msg_buf[MAX_MSG_SIZE];
     vsnprintf(msg_buf, sizeof(msg_buf), fmt, args);
 
+    pid_t pid = getpid();
+
     if (plain_buf != NULL && plain_size > 0) {
-        snprintf(plain_buf, plain_size, "%s [%s] - %s", time_buf, style->label, msg_buf);
+        snprintf(plain_buf, plain_size, "%s [%s pid=%d] - %s", time_buf, style->label, (int)pid, msg_buf);
     }
 
-    char out_buf[MAX_MSG_SIZE + 64];
+    char out_buf[MAX_MSG_SIZE + 96];
     int out_len;
     if (isatty(STDOUT_FILENO)) {
         out_len = snprintf(
             out_buf,
             sizeof(out_buf),
-            "%s %s[%s]%s - %s\n",
+            "%s %s[%s pid=%d]%s - %s\n",
             time_buf,
             style->color,
             style->label,
+            (int)pid,
             ANSI_RESET,
             msg_buf
         );
@@ -77,9 +80,10 @@ static void format_and_print_stdout(
         out_len = snprintf(
             out_buf,
             sizeof(out_buf),
-            "%s [%s] - %s\n",
+            "%s [%s pid=%d] - %s\n",
             time_buf,
             style->label,
+            (int)pid,
             msg_buf
         );
     }
