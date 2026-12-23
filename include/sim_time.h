@@ -3,6 +3,12 @@
 #include <stddef.h>
 #include <stdint.h>
 
+typedef struct {
+    int64_t real_start_ns; /* CLOCK_MONOTONIC timestamp startu symulacji (ns) */
+    int     time_scale;    /* mnoznik przyspieszenia (np. 1, 10, 100, 500) */
+    int     start_hour;    /* Tp - godzina otwarcia (0..23) */
+} SimTime;
+
 /**
  * @brief Returns current CLOCK_MONOTONIC timestamp in nanoseconds.
  */
@@ -10,11 +16,21 @@ int64_t sim_now_monotonic_ns(void);
 
 /**
  * @brief Initializes the simulation clock for the current process.
- * @param real_start_ns Reference CLOCK_MONOTONIC start timestamp (ns).
- * @param time_scale Speed multiplier (e.g. 1, 10, 100, 500). Values <= 0 default to 1.
- * @param start_hour Opening hour Tp (0..23).
+ * @param cfg Pointer to SimTime (NULL or invalid values fall back to defaults).
  */
-void sim_time_init(int64_t real_start_ns, int time_scale, int start_hour);
+void sim_time_init(const SimTime *cfg);
+
+/**
+ * @brief Returns the active SimTime configuration of the current process.
+ */
+SimTime sim_time_get_config(void);
+
+/**
+ * @brief Exports SimTime fields to SIM_START_NS, SIM_SCALE, and SIM_START_HOUR env vars.
+ * @param cfg Pointer to SimTime to export.
+ * @return 0 on success, or -1 on error (sets errno).
+ */
+int sim_time_export_env(const SimTime *cfg);
 
 /**
  * @brief Initializes the simulation clock from SIM_START_NS, SIM_SCALE, and SIM_START_HOUR env vars.

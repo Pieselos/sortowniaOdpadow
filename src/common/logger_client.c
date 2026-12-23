@@ -52,7 +52,7 @@ static void format_and_print_stdout(
     char time_buf[32];
     format_timestamp(time_buf, sizeof(time_buf));
 
-    char msg_buf[MAX_MSG_SIZE];
+    char msg_buf[MAX_MSG_SIZE - 64];
     vsnprintf(msg_buf, sizeof(msg_buf), fmt, args);
 
     pid_t pid = getpid();

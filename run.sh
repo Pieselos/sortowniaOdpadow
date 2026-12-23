@@ -4,28 +4,38 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 PRESET="debug"
-TSCALE=""
 CLEAN=0
 NO_BUILD=0
-EXTRA_ARGS=()
+SIM_ARGS=()
 
 usage() {
     cat <<'EOF'
-Uzycie: ./run.sh [opcje] [-- dodatkowe_argumenty_dla_sortowni]
+Uzycie: ./run.sh [opcje_run] [opcje_symulacji] [-- dodatkowe_argumenty]
 
-Opcje:
-  -s, --tscale <N>       Przyspieszenie czasu symulacji (dodatnia liczba calkowita, np. 10, 100, 500)
+Opcje run.sh:
   -p, --preset <nazwa>   Preset CMake z CMakePresets.json: debug | release (domyslnie: debug)
   -r, --release          Skrot dla --preset release
   -c, --clean            Usun katalog build/<preset> przed budowaniem
       --no-build         Pomin krok cmake configure/build (tylko uruchom)
   -h, --help             Pokaz te pomoc
 
+Opcje symulacji (przekazywane do sortowni):
+  -s, --tscale <N>       Przyspieszenie czasu (>= 1)
+      --tp <H>           Godzina otwarcia Tp (0..23)
+      --tk <H>           Godzina zamkniecia Tk (1..24, Tk > Tp)
+  -S, --trucks <N>       Liczba smieciarek S
+  -M, --truck-mass <N>   Ladownosc smieciarki M
+  -P, --truck-vol <N>    Pojemnosc smieciarki P
+  -K, --belt-vol <N>     Maks. objetosc tasmy 1 K
+  -B, --belt-mass <N>    Udzwig tasmy 1 M_belt (K*6 > M_belt)
+  -W, --hazard-mass <N>  Ladownosc ciezarowki P4 W
+  -V, --hazard-vol <N>   Pojemnosc ciezarowki P4 V
+
 Przyklady:
   ./run.sh
   ./run.sh -s 100
-  ./run.sh --tscale 500 --release
-  ./run.sh -c --tscale=50
+  ./run.sh --tscale 500 --trucks 10 --tp 8 --tk 20 --release
+  ./run.sh -c -s 50 -S 8 -K 16 -B 50 -W 24 -V 24
 EOF
 }
 
@@ -39,15 +49,6 @@ require_value() {
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
-        -s|--tscale)
-            require_value "$1" "${2:-}"
-            TSCALE="$2"
-            shift 2
-            ;;
-        --tscale=*)
-            TSCALE="${1#*=}"
-            shift
-            ;;
         -p|--preset)
             require_value "$1" "${2:-}"
             PRESET="$2"
@@ -69,13 +70,22 @@ while [[ $# -gt 0 ]]; do
             NO_BUILD=1
             shift
             ;;
+        -s|--tscale|--tp|--tk|-S|--trucks|-M|--truck-mass|-P|--truck-vol|-K|--belt-vol|-B|--belt-mass|-W|--hazard-mass|-V|--hazard-vol)
+            require_value "$1" "${2:-}"
+            SIM_ARGS+=("$1" "$2")
+            shift 2
+            ;;
+        --tscale=*|--tp=*|--tk=*|--trucks=*|--truck-mass=*|--truck-vol=*|--belt-vol=*|--belt-mass=*|--hazard-mass=*|--hazard-vol=*)
+            SIM_ARGS+=("$1")
+            shift
+            ;;
         -h|--help)
             usage
             exit 0
             ;;
         --)
             shift
-            EXTRA_ARGS+=("$@")
+            SIM_ARGS+=("$@")
             break
             ;;
         *)
@@ -87,11 +97,6 @@ done
 
 if [[ "$PRESET" != "debug" && "$PRESET" != "release" ]]; then
     echo "Blad: nieznany preset '$PRESET' (dozwolone: debug, release)." >&2
-    exit 1
-fi
-
-if [[ -n "$TSCALE" && ! "$TSCALE" =~ ^[1-9][0-9]*$ ]]; then
-    echo "Blad: --tscale musi byc dodatnia liczba calkowita (podano: '$TSCALE')." >&2
     exit 1
 fi
 
@@ -125,13 +130,6 @@ else
     ln -sfn "$ROOT_DIR/logs" "$BIN_DIR/logs"
 fi
 
-# Argumenty przekazywane do sortowni (gdy sortownia dostanie getopt_long, mozesz tu dopisywac kolejne flagi)
-APP_ARGS=()
-if [[ -n "$TSCALE" ]]; then
-    APP_ARGS+=("$TSCALE")
-fi
-APP_ARGS+=("${EXTRA_ARGS[@]}")
-
-echo "==> Uruchamiam: sortownia ${APP_ARGS[*]}"
+echo "==> Uruchamiam: sortownia ${SIM_ARGS[*]}"
 cd "$BIN_DIR"
-exec ./sortownia "${APP_ARGS[@]}"
+exec ./sortownia "${SIM_ARGS[@]}"

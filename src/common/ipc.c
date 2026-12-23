@@ -70,7 +70,7 @@ ssize_t mq_read(const mq_struct *mq, char *buffer, size_t buff_size){
     ssize_t msg_len = mq_receive(mq->fd, buffer, buff_size, NULL);
     if(msg_len == -1){
         if (errno != EINTR && errno != EAGAIN){
-            perror("Cannot recieve message from mq");
+            perror("Cannot receive message from mq");
         }
         return -1;
     }
@@ -99,7 +99,7 @@ int mq_write_prio(const mq_struct *mq, const char *buffer, unsigned int priority
     }
     if (mq_send(mq->fd, buffer, msg_len, priority) == -1){
         if(errno != EINTR && errno != EAGAIN){
-            perror("Cannot sent message to mq");
+            perror("Cannot send message to mq");
         }
         return -1;
     }

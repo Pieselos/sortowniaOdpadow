@@ -8,5 +8,6 @@ typedef enum {
     ERR_LOGGER_EXEC,
     ERR_NOENV,
     ERR_LOG_OPEN,
-    ERR_SIGNAL
+    ERR_SIGNAL,
+    ERR_INVALID_ARG
 } ErrCode;

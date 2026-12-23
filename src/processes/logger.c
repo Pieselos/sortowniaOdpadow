@@ -6,9 +6,7 @@
 #include <stdio.h>
 #include <unistd.h>
 #include <fcntl.h>
-#include "ipc.h"
 #include <stdlib.h>
-#include "errors.h"
 #include <time.h>
 #include <signal.h>
 #include <errno.h>
@@ -58,7 +56,7 @@ int main(){
     strftime(timestamp, sizeof(timestamp), "%Y-%m-%d_%H-%M-%S", &tm_now);
 
     char log_path[128];
-    snprintf(log_path, sizeof(log_path), "logs/%s_sortownia_odpadow.log", timestamp);
+    snprintf(log_path, sizeof(log_path), "%s%s_sortownia_odpadow.log", LOG_PATH, timestamp);
 
     FILE *log_file = fopen(log_path, "a");
     if(log_file == NULL){

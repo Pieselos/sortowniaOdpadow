@@ -1,96 +1,70 @@
 # TODO – Sortownia odpadów
 
-## Przyspieszany zegar symulacji (`1x`, `10x`, `100x`, `500x`, ...)
+Plan testów: [tests.md](tests.md)
 
-Symulacja działa w czasie rzeczywistym, ale z możliwością skalowania prędkości upływu czasu we wszystkich procesach naraz.
+## Zrobione
 
-### Założenia
-- Na starcie procesu głównego (`sortownia`) pobieramy czas bazowy z `clock_gettime(CLOCK_MONOTONIC, &ts)` i przeliczamy na nanosekundy (`real_start_ns`).
-- Przekazujemy do procesów potomnych przez `setenv()` przed `fork()`/`exec()`:
-  - `SIM_START_NS` – czas rzeczywisty startu symulacji w nanosekundach,
-  - `SIM_SCALE` – mnożnik przyspieszenia (np. `1`, `10`, `100`, `500`; np. z argumentu CLI `./sortownia 500`),
-  - `SIM_START_HOUR` – godzina otwarcia `Tp` (np. `6`).
-- Aktualny czas symulacji (w sekundach od północy):
-  ```text
-  sim_now_sec = Tp * 3600 + ((real_now_ns - real_start_ns) * time_scale) / 1e9
-  ```
-- Każdy proces inicjalizuje moduł czasu raz po starcie i używa:
-  - `sim_now_sec()` / `sim_format_time()` – do sprawdzania pory dnia (środek dnia, `Tk`) oraz formatowania czasu `HH:MM:SS` w loggerze,
-  - `sim_sleep_sec()` (oparte na `nanosleep()`, nie na `sleep()`) – do skalowanego czekania (`Ti` śmieciarek, `Tp` pracownika `P4`, czas rozładunku/sortowania).
+### Logger i komunikacja logów
+- [x] Kolejki komunikatów POSIX (`include/ipc.h`, `src/common/ipc.c`): `mq_create`, `mq_destroy`, `mq_connect`, `mq_disconnect`, `mq_read`, `mq_write`, `mq_write_prio`.
+- [x] Proces `logger` (`src/processes/logger.c`): blokujące `O_RDONLY`, zapis do `logs/YYYY-MM-DD_HH-MM-SS_sortownia_odpadow.log` z `fflush()`, obsługa `SIGTERM` (`sigaction` bez `SA_RESTART`), opróżnienie kolejki przed wyjściem.
+- [x] Klient logów (`include/logger.h`, `src/common/logger_client.c`): `O_WRONLY | O_NONBLOCK`, kolorowanie ról na terminalu (`isatty`), czysty tekst w pliku `.log`, `pid=%d` z `getpid()`, funkcje `log_event()` (stdout + kolejka) i `log_stdout()` (tylko stdout).
+- [x] Przekazywanie nazwy kolejki przez `setenv("LOGGER_MQ", ...)` i czyszczenie w `sortownia.c` (`mq_destroy`).
 
-### Szkic modułu (`include/sim_time.h`, `src/common/sim_time.c`)
-
-```c
-#include <time.h>
-#include <stdint.h>
-#include <stdio.h>
-#include <errno.h>
-
-static int64_t g_real_start_ns = 0;
-static int     g_time_scale    = 1;
-static long    g_sim_start_sec = 6 * 3600; /* Tp */
-
-static int64_t now_monotonic_ns(void) {
-    struct timespec ts;
-    clock_gettime(CLOCK_MONOTONIC, &ts);
-    return (int64_t)ts.tv_sec * 1000000000LL + ts.tv_nsec;
-}
-
-void sim_time_init(int64_t real_start_ns, int time_scale, int start_hour) {
-    g_real_start_ns = real_start_ns;
-    g_time_scale    = (time_scale > 0) ? time_scale : 1;
-    g_sim_start_sec = (long)start_hour * 3600L;
-}
-
-double sim_now_sec(void) {
-    int64_t elapsed_real_ns = now_monotonic_ns() - g_real_start_ns;
-    double elapsed_sim_sec = ((double)elapsed_real_ns * g_time_scale) / 1e9;
-    return (double)g_sim_start_sec + elapsed_sim_sec;
-}
-
-void sim_format_time(char *buf, size_t size) {
-    long total = (long)sim_now_sec();
-    int day = (int)(total / 86400) + 1;
-    int h   = (int)((total / 3600) % 24);
-    int m   = (int)((total % 3600) / 60);
-    int s   = (int)(total % 60);
-    snprintf(buf, size, "D%d %02d:%02d:%02d", day, h, m, s);
-}
-
-int sim_current_day(void) {
-    return (int)((long)sim_now_sec() / 86400) + 1;
-}
-
-long sim_sec_of_day(void) {
-    return (long)sim_now_sec() % 86400;
-}
-
-int sim_sleep_sec(double sim_seconds) {
-    if (sim_seconds <= 0.0) {
-        return 0;
-    }
-    int64_t real_ns = (int64_t)((sim_seconds * 1e9) / g_time_scale);
-    struct timespec req = {
-        .tv_sec  = real_ns / 1000000000LL,
-        .tv_nsec = real_ns % 1000000000LL
-    };
-    return nanosleep(&req, NULL); /* przy sygnale zwraca -1 i errno == EINTR */
-}
-```
-
-### Uwagi przy implementacji
-- **Wielodniowość:** do logów, godzin pracy (`Tp..Tk`) i rozliczeń (2x dziennie) używać `sim_current_day()` oraz `sim_sec_of_day()` (`% 86400`), zamiast porównywać surowy `sim_now_sec()` z `Tk * 3600`.
-- **Używać `nanosleep()`, nie `sleep()`** – przy `500x` np. 30 s czasu symulowanego to `60 ms` czasu rzeczywistego (`sleep()` obciąłby to do `0` lub `1 s`).
-- **Nie robić `sim_sleep_sec()` wewnątrz sekcji krytycznej** (pod zablokowanym semaforem taśmy/hali).
-- **Obsługa `EINTR`:** jeśli `sim_sleep_sec()` ma być przerwane przez sygnał dyspozytora, sprawdzamy zwrot `-1` i `errno == EINTR`; jeśli ma dospać do końca mimo sygnałów, używamy pętli z `rem` w `nanosleep(&req, &req)`.
+### Czas symulacji i uruchamianie
+- [x] Moduł `sim_time` (`include/sim_time.h`, `src/common/sim_time.c`): `CLOCK_MONOTONIC`, skalowanie `1x`/`10x`/`100x`/`500x`, dzień i sekunda dnia (`D<dzien> HH:MM:SS`, `sim_current_day()`, `sim_sec_of_day()`), `sim_sleep_sec()` na `nanosleep()`.
+- [x] Skrypt `run.sh`: budowanie przez `CMakePresets.json` (`debug`/`release`), `-s`/`--tscale`, `-c`/`--clean`, `--no-build`, symlink `logs/`.
 
 ---
 
-## Kolejki komunikatów POSIX (`include/ipc.h`, `src/common/ipc.c`)
+## Kolejne kroki (od serca układu na zewnątrz)
 
-- [ ] Poprawić zduplikowaną deklarację `mq_read` w `include/ipc.h` i dodać `mq_write`.
-- [ ] W `src/common/ipc.c` uprościć `mq_write()`, żeby wywoływało `mq_write_prio(mq, buffer, 0)` zamiast duplikować kod (plus poprawić literówki `recieve` → `receive`, `sent` → `send`).
-- [ ] Dodać funkcję otwierania istniejącej kolejki (np. `mq_open_existing(const char *name, int flags)` bez `O_CREAT`) oraz zamykania po stronie dziecka (`mq_close_only`, bez `mq_unlink`):
-  - `logger` otwiera kolejkę blokująco (`O_RDONLY`),
-  - procesy robocze otwierają z `O_WRONLY | O_NONBLOCK`, żeby logowanie nigdy nie zatrzymało symulacji (`EAGAIN` przy pełnej kolejce).
-- [ ] W procesie `sortownia` przekazać nazwę kolejki przez `setenv("LOGGER_MQ", ...)` przed `fork()`/`exec()`, a na końcu posprzątać przez `mq_destroy()`.
+### 1. Model domeny i konfiguracja (`include/config.h`, `include/types.h`, `src/common/types.c`)
+- [ ] Stałe parametrów: `S`, `M` (śmieciarka), `P`, `K`, `M_belt` (taśma 1, pilnować `K * 6 > M_belt`), `W`, `V`, `Ti` (min/max), `Tp_p4` (min/max), gotówka początkowa kierowcy.
+- [ ] Enum `WasteType` (`A`, `B`, `C`, `D`, `E`, `F1`, `F2`) + tabela `WasteSpec` (objętość, masa, cena **w groszach**, flaga `hazardous`).
+- [ ] Struktury `WasteItem` (`type`, `driver_id`) i `DriverState` (`driver_id`, `pid`, `cash_grosze`, `balance_grosze`, `settlements_done`, `contract_active`).
+
+### 2. Warstwa IPC: pamięć dzielona + semafory System V (`ipc.c` lub `shm.c` / `sem.c`)
+- [ ] **Dwa osobne bufory cykliczne (ring buffer)** w pamięci dzielonej (osobny dla taśmy 1 i osobny dla taśmy 2), oparte na **tym samym kodzie/strukturze** (`head`, `tail`, `count`, `curr_vol`, `curr_mass`, `max_vol`, `max_mass`):
+  - **taśma 1:** sprawdzanie obu limitów `K` (objętość) i `M` (masa),
+  - **taśma 2:** ten sam kod, tylko bez limitów objętości/masy (np. `max_vol = 0`, `max_mass = 0` wyłącza sprawdzanie).
+- [ ] Zaprojektować `SharedState` w pamięci dzielonej:
+  - ring buffer taśmy 1 + ring buffer taśmy 2,
+  - PID-y procesów (`logger`, `kasa`, `dyspozytor`, `P1`–`P3`, `P4`, śmieciarki),
+  - flagi stanu (`end_of_day`, `p4_force_depart`, `p4_away`, licznik aktywnych śmieciarek),
+  - stan rozliczeń/kontraktów kierowców.
+- [ ] Zaprojektować semafory System V:
+  - miejsca w hali (`3`),
+  - stanowisko przy taśmie 1 (`1`),
+  - mutex taśmy 1 + mechanizm oczekiwania na limity `K` i `M` (bez busy waiting),
+  - mutex taśmy 2 + mechanizm budzenia `P4` / `P1`–`P3`.
+- [ ] Kolejka POSIX dla kasy: raporty odpadów z `P1`–`P3` oraz zapytania/odpowiedzi rozliczeniowe dla kierowców (lub osobny kanał na odpowiedź).
+- [ ] Wydzielić wrappery domenowe (`hall_enter/leave`, `belt1_push/pop`, `belt2_push/pop`), żeby procesy w `src/processes/` nie dotykały surowych `semop()`.
+- [ ] Pamiętać: brak `sim_sleep_sec()` pod zablokowanym semaforem; obsługa `EINTR` na blokujących operacjach IPC.
+
+### 3. Serce symulacji (`src/processes/sortownia.c` + `run.sh`)
+- [ ] Obsługa `SIGINT` (`Ctrl+C`) i `SIGTERM` w `sortownia.c` **oraz** `SIGINT` = `SIG_IGN` w `logger.c` (i bezpieczne zamykanie dzieci przed `loggerem`).
+- [ ] Wykrywanie przedwczesnej śmierci `loggera` (`waitpid(..., WNOHANG)` / `SIGCHLD`), żeby reszta procesów nie utknęła.
+- [ ] Zastąpić tymczasowe `sleep(1)` prawidłową kolejnością startu/końca:
+  - start: `logger` → `kasa` → `P1`–`P3` → `P4` → `smieciarka` × `S` → `dyspozytor`,
+  - koniec: sygnał 3 → czekanie na śmieciarki → czekanie na `P1`–`P3` i `P4` → czekanie na `kasa` → `SIGTERM` do `logger` → `mq_destroy` / `IPC_RMID`.
+- [ ] Parser argumentów CLI (`getopt_long`) w `sortownia.c` i odpowiadające flagi w `run.sh` (`-s`/`--tscale`, `-S`, `-M`, `-P`, `-K`, `-W`, `-V`, `--tp`, `--tk`).
+
+### 4. Procesy robocze
+- [ ] `src/processes/kasa.c` – odbieranie informacji o posortowanych odpadach, naliczanie salda wg cennika, rozliczenia 2x dziennie (`sim_current_day()` + `sim_sec_of_day()`), egzekwowanie długu i rozwiązywanie umów.
+- [ ] `src/processes/pracownik.c` (`P1`–`P3`) – pobieranie z taśmy 1, wysyłanie do kasy, przerzucanie `F1`/`F2` na taśmę 2, zakończenie dopiero po posortowaniu wszystkich odpadów po sygnale 3.
+- [ ] `src/processes/smieciarka.c` – losowy ładunek (`M`, `P`), losowa gotówka, kolejka do hali (max 3) i do taśmy 1 (max 1), rozliczenie w kasie, wyjazd na `Ti`, obsługa sygnału 1 (przerwanie rozładunku) i sygnału 3 (koniec pracy).
+- [ ] `src/processes/pracownik_p4.c` – odbiór z taśmy 2, ładowanie ciężarówki do pełna (`W`, `V`), wywóz na `Tp` (brak odbioru z taśmy 2 w trasie), obsługa sygnału 2 (wyjazd z niepełną) i czystego zakończenia po sygnale 3.
+- [ ] `src/processes/dyspozytor.c` – wysyłanie sygnałów 1, 2 i 3 (ręcznie z terminala lub wg scenariusza/zegara `Tk`).
+
+### 5. Weryfikacja i testy
+- [ ] Przejść testy z [tests.md](tests.md) (limity, bilans odpadów, rozliczenia, sygnały 1/2/3, `Ctrl+C`, brak wycieków IPC i zombie).
+- [ ] Uruchomić przebieg testowy z `-fsanitize=address,undefined` oraz przy `--tscale 500`.
+
+---
+
+## Uwagi techniczne (przypomnienie)
+- **Wielodniowość:** do logów, godzin pracy (`Tp..Tk`) i rozliczeń (2x dziennie) używać `sim_current_day()` i `sim_sec_of_day()` (`% 86400`).
+- **Używać `sim_sleep_sec()` (`nanosleep`), nie `sleep()`** – przy `500x` np. 30 s czasu symulowanego to `60 ms` realnego czasu.
+- **Nie robić `sim_sleep_sec()` wewnątrz sekcji krytycznej** (pod zablokowanym semaforem taśmy/hali).
+- **Obsługa `EINTR`:** przerwać czekanie przy sygnale dyspozytora albo dospać w pętli z `rem` w `nanosleep(&req, &req)`.
+- **Cleanup IPC:** globalne usuwanie (`mq_unlink`, `IPC_RMID`) robi wyłącznie proces `sortownia` po `waitpid()` na wszystkich dzieciach.
