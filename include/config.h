@@ -32,7 +32,13 @@
 #define SIM_DEFAULT_BELT1_MAX_MASS 60  /* M (tasmy) */
 
 /* Domyslne parametry ciezarowki P4 (odpady niebezpieczne F1, F2) */
-#define SIM_DEFAULT_HAZARD_MAX_MASS 30   /* W */
-#define SIM_DEFAULT_HAZARD_MAX_VOL  30   /* V */
+#define SIM_DEFAULT_HAZARD_TRUCK_MAX_MASS 30   /* W */
+#define SIM_DEFAULT_HAZARD_TRUCK_MAX_VOL  30   /* V */
 #define P4_RETURN_MIN_SIM_SEC       900  /* Tp (P4) min (15 min sym.) */
 #define P4_RETURN_MAX_SIM_SEC       2100 /* Tp (P4) max (35 min sym.) */
+
+/* Domyslne czasy operacji jednostkowych (sekundy czasu symulowanego, 0 = bez opoznienia) */
+#define SIM_DEFAULT_UNLOAD_MIN_SEC  5    /* min. czas wrzucenia 1 odpadu na tasme 1 */
+#define SIM_DEFAULT_UNLOAD_MAX_SEC  15   /* maks. czas wrzucenia 1 odpadu na tasme 1 */
+#define SIM_DEFAULT_SORT_MIN_SEC    30   /* min. czas posortowania 1 odpadu przez P1-P3 */
+#define SIM_DEFAULT_SORT_MAX_SEC    45   /* maks. czas posortowania 1 odpadu przez P1-P3 */

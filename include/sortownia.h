@@ -12,8 +12,12 @@ typedef struct {
     int truck_max_vol;    /* P - pojemnosc smieciarki */
     int belt1_max_vol;    /* K - maks. objetosc na tasmie 1 */
     int belt1_max_mass;   /* M_belt - maks. masa na tasmie 1 (K * 6 > M_belt) */
-    int hazard_max_mass;  /* W - ladownosc ciezarowki P4 */
-    int hazard_max_vol;   /* V - pojemnosc ciezarowki P4 */
+    int hazard_truck_max_mass; /* W - ladownosc ciezarowki P4 */
+    int hazard_truck_max_vol;  /* V - pojemnosc ciezarowki P4 */
+    int unload_min_sec;   /* min. czas wrzucenia 1 odpadu (s sym.) */
+    int unload_max_sec;   /* maks. czas wrzucenia 1 odpadu (s sym.) */
+    int sort_min_sec;     /* min. czas posortowania 1 odpadu (s sym.) */
+    int sort_max_sec;     /* maks. czas posortowania 1 odpadu (s sym.) */
 } SimConfig;
 
 typedef struct {

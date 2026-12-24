@@ -30,6 +30,10 @@ Opcje symulacji (przekazywane do sortowni):
   -B, --belt-mass <N>    Udzwig tasmy 1 M_belt (K*6 > M_belt)
   -W, --hazard-mass <N>  Ladownosc ciezarowki P4 W
   -V, --hazard-vol <N>   Pojemnosc ciezarowki P4 V
+      --unload-min <S>   Min. czas wrzucenia odpadu [s sym.]
+      --unload-max <S>   Maks. czas wrzucenia odpadu [s sym.]
+      --sort-min <S>     Min. czas sortowania odpadu [s sym.]
+      --sort-max <S>     Maks. czas sortowania odpadu [s sym.]
 
 Przyklady:
   ./run.sh
@@ -70,12 +74,12 @@ while [[ $# -gt 0 ]]; do
             NO_BUILD=1
             shift
             ;;
-        -s|--tscale|--tp|--tk|-S|--trucks|-M|--truck-mass|-P|--truck-vol|-K|--belt-vol|-B|--belt-mass|-W|--hazard-mass|-V|--hazard-vol)
+        -s|--tscale|--tp|--tk|-S|--trucks|-M|--truck-mass|-P|--truck-vol|-K|--belt-vol|-B|--belt-mass|-W|--hazard-mass|-V|--hazard-vol|--unload-min|--unload-max|--sort-min|--sort-max)
             require_value "$1" "${2:-}"
             SIM_ARGS+=("$1" "$2")
             shift 2
             ;;
-        --tscale=*|--tp=*|--tk=*|--trucks=*|--truck-mass=*|--truck-vol=*|--belt-vol=*|--belt-mass=*|--hazard-mass=*|--hazard-vol=*)
+        --tscale=*|--tp=*|--tk=*|--trucks=*|--truck-mass=*|--truck-vol=*|--belt-vol=*|--belt-mass=*|--hazard-mass=*|--hazard-vol=*|--unload-min=*|--unload-max=*|--sort-min=*|--sort-max=*)
             SIM_ARGS+=("$1")
             shift
             ;;

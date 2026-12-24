@@ -6,7 +6,7 @@
 #include "logger.h"
 #include "process.h"
 #include "sim_time.h"
-
+#include "types.h"
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -66,7 +66,7 @@ int main(int argc, char *argv[]) {
     }
     log_event(
         ROLE_SORTOWNIA,
-        "Start (skala=%dx, Tp=%d, Tk=%d, S=%d, M=%d, P=%d, K=%d, M_belt=%d, W=%d, V=%d)",
+        "Start (skala=%dx, Tp=%d, Tk=%d, S=%d, M=%d, P=%d, K=%d, M_belt=%d, W=%d, V=%d, unload=%d..%ds, sort=%d..%ds)",
         cfg.time_scale,
         cfg.start_hour,
         cfg.end_hour,
@@ -75,8 +75,12 @@ int main(int argc, char *argv[]) {
         cfg.truck_max_vol,
         cfg.belt1_max_vol,
         cfg.belt1_max_mass,
-        cfg.hazard_max_mass,
-        cfg.hazard_max_vol
+        cfg.hazard_truck_max_mass,
+        cfg.hazard_truck_max_vol,
+        cfg.unload_min_sec,
+        cfg.unload_max_sec,
+        cfg.sort_min_sec,
+        cfg.sort_max_sec
     );
     log_event(ROLE_SORTOWNIA, "Stworzono kolejke %s", logger_mq.name);
 

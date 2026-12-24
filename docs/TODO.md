@@ -24,9 +24,8 @@ Plan testów: [tests.md](tests.md)
 - [ ] Struktury `WasteItem` (`type`, `driver_id`) i `DriverState` (`driver_id`, `pid`, `cash_grosze`, `balance_grosze`, `settlements_done`, `contract_active`).
 
 ### 2. Warstwa IPC: pamięć dzielona + semafory System V (`ipc.c` lub `shm.c` / `sem.c`)
-- [ ] **Dwa osobne bufory cykliczne (ring buffer)** w pamięci dzielonej (osobny dla taśmy 1 i osobny dla taśmy 2), oparte na **tym samym kodzie/strukturze** (`head`, `tail`, `count`, `curr_vol`, `curr_mass`, `max_vol`, `max_mass`):
-  - **taśma 1:** sprawdzanie obu limitów `K` (objętość) i `M` (masa),
-  - **taśma 2:** ten sam kod, tylko bez limitów objętości/masy (np. `max_vol = 0`, `max_mass = 0` wyłącza sprawdzanie).
+- [ ] **Dwa osobne bufory cykliczne (ring buffer)** w pamięci dzielonej (osobny dla taśmy 1 i osobny dla taśmy 2), oparte na **tym samym kodzie/strukturze** (`BeltBuffer` z `WasteItem items[]`):
+  - **taśma 1 i taśma 2:** obie z tymi samymi limitami `K` (objętość) i `M_belt` (masa).
 - [ ] Zaprojektować `SharedState` w pamięci dzielonej:
   - ring buffer taśmy 1 + ring buffer taśmy 2,
   - PID-y procesów (`logger`, `kasa`, `dyspozytor`, `P1`–`P3`, `P4`, śmieciarki),

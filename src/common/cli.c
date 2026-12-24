@@ -16,8 +16,12 @@ void sim_config_init_defaults(SimConfig *cfg) {
     cfg->truck_max_vol   = SIM_DEFAULT_TRUCK_MAX_VOL;
     cfg->belt1_max_vol   = SIM_DEFAULT_BELT1_MAX_VOL;
     cfg->belt1_max_mass  = SIM_DEFAULT_BELT1_MAX_MASS;
-    cfg->hazard_max_mass = SIM_DEFAULT_HAZARD_MAX_MASS;
-    cfg->hazard_max_vol  = SIM_DEFAULT_HAZARD_MAX_VOL;
+    cfg->hazard_truck_max_mass = SIM_DEFAULT_HAZARD_TRUCK_MAX_MASS;
+    cfg->hazard_truck_max_vol  = SIM_DEFAULT_HAZARD_TRUCK_MAX_VOL;
+    cfg->unload_min_sec  = SIM_DEFAULT_UNLOAD_MIN_SEC;
+    cfg->unload_max_sec  = SIM_DEFAULT_UNLOAD_MAX_SEC;
+    cfg->sort_min_sec    = SIM_DEFAULT_SORT_MIN_SEC;
+    cfg->sort_max_sec    = SIM_DEFAULT_SORT_MAX_SEC;
 }
 
 void sim_config_print_usage(const char *prog) {
@@ -35,6 +39,10 @@ void sim_config_print_usage(const char *prog) {
         "  -B, --belt-mass <N>    Udzwig tasmy 1 M_belt (>= %d, K*6 > M_belt, domyslnie: %d)\n"
         "  -W, --hazard-mass <N>  Ladownosc ciezarowki P4 W (>= %d, domyslnie: %d)\n"
         "  -V, --hazard-vol <N>   Pojemnosc ciezarowki P4 V (>= %d, domyslnie: %d)\n"
+        "      --unload-min <S>   Min. czas wrzucenia odpadu [s sym.] (>= 0, domyslnie: %d)\n"
+        "      --unload-max <S>   Maks. czas wrzucenia odpadu [s sym.] (>= min, domyslnie: %d)\n"
+        "      --sort-min <S>     Min. czas sortowania odpadu [s sym.] (>= 0, domyslnie: %d)\n"
+        "      --sort-max <S>     Maks. czas sortowania odpadu [s sym.] (>= min, domyslnie: %d)\n"
         "  -h, --help             Pokaz te pomoc\n",
         prog,
         SIM_DEFAULT_SCALE,
@@ -45,8 +53,12 @@ void sim_config_print_usage(const char *prog) {
         MAX_WASTE_UNIT_SIZE, SIM_DEFAULT_TRUCK_MAX_VOL,
         MAX_WASTE_UNIT_SIZE, SIM_DEFAULT_BELT1_MAX_VOL,
         MAX_WASTE_UNIT_SIZE, SIM_DEFAULT_BELT1_MAX_MASS,
-        MAX_WASTE_UNIT_SIZE, SIM_DEFAULT_HAZARD_MAX_MASS,
-        MAX_WASTE_UNIT_SIZE, SIM_DEFAULT_HAZARD_MAX_VOL
+        MAX_WASTE_UNIT_SIZE, SIM_DEFAULT_HAZARD_TRUCK_MAX_MASS,
+        MAX_WASTE_UNIT_SIZE, SIM_DEFAULT_HAZARD_TRUCK_MAX_VOL,
+        SIM_DEFAULT_UNLOAD_MIN_SEC,
+        SIM_DEFAULT_UNLOAD_MAX_SEC,
+        SIM_DEFAULT_SORT_MIN_SEC,
+        SIM_DEFAULT_SORT_MAX_SEC
     );
 }
 
@@ -145,14 +157,24 @@ static int validate_config(const SimConfig *cfg) {
                 MAX_WASTE_UNIT_SIZE, cfg->belt1_max_vol, cfg->belt1_max_mass);
         return -1;
     }
-    if (cfg->hazard_max_mass < MAX_WASTE_UNIT_SIZE) {
+    if (cfg->hazard_truck_max_mass < MAX_WASTE_UNIT_SIZE) {
         fprintf(stderr, "Blad: --hazard-mass (W) musi byc >= %d (podano: %d).\n",
-                MAX_WASTE_UNIT_SIZE, cfg->hazard_max_mass);
+                MAX_WASTE_UNIT_SIZE, cfg->hazard_truck_max_mass);
         return -1;
     }
-    if (cfg->hazard_max_vol < MAX_WASTE_UNIT_SIZE) {
+    if (cfg->hazard_truck_max_vol < MAX_WASTE_UNIT_SIZE) {
         fprintf(stderr, "Blad: --hazard-vol (V) musi byc >= %d (podano: %d).\n",
-                MAX_WASTE_UNIT_SIZE, cfg->hazard_max_vol);
+                MAX_WASTE_UNIT_SIZE, cfg->hazard_truck_max_vol);
+        return -1;
+    }
+    if (cfg->unload_min_sec < 0 || cfg->unload_max_sec < cfg->unload_min_sec) {
+        fprintf(stderr, "Blad: wymagane 0 <= --unload-min <= --unload-max (podano: %d..%d).\n",
+                cfg->unload_min_sec, cfg->unload_max_sec);
+        return -1;
+    }
+    if (cfg->sort_min_sec < 0 || cfg->sort_max_sec < cfg->sort_min_sec) {
+        fprintf(stderr, "Blad: wymagane 0 <= --sort-min <= --sort-max (podano: %d..%d).\n",
+                cfg->sort_min_sec, cfg->sort_max_sec);
         return -1;
     }
     return 0;
@@ -209,12 +231,32 @@ int sim_config_parse_args(int argc, char *argv[], SimConfig *cfg, int *show_help
         }
         if (matched) continue;
 
-        if (match_int_opt(argc, argv, &i, "-W", "--hazard-mass", &cfg->hazard_max_mass, &matched) == -1) {
+        if (match_int_opt(argc, argv, &i, "-W", "--hazard-mass", &cfg->hazard_truck_max_mass, &matched) == -1) {
             return -1;
         }
         if (matched) continue;
 
-        if (match_int_opt(argc, argv, &i, "-V", "--hazard-vol", &cfg->hazard_max_vol, &matched) == -1) {
+        if (match_int_opt(argc, argv, &i, "-V", "--hazard-vol", &cfg->hazard_truck_max_vol, &matched) == -1) {
+            return -1;
+        }
+        if (matched) continue;
+
+        if (match_int_opt(argc, argv, &i, NULL, "--unload-min", &cfg->unload_min_sec, &matched) == -1) {
+            return -1;
+        }
+        if (matched) continue;
+
+        if (match_int_opt(argc, argv, &i, NULL, "--unload-max", &cfg->unload_max_sec, &matched) == -1) {
+            return -1;
+        }
+        if (matched) continue;
+
+        if (match_int_opt(argc, argv, &i, NULL, "--sort-min", &cfg->sort_min_sec, &matched) == -1) {
+            return -1;
+        }
+        if (matched) continue;
+
+        if (match_int_opt(argc, argv, &i, NULL, "--sort-max", &cfg->sort_max_sec, &matched) == -1) {
             return -1;
         }
         if (matched) continue;
