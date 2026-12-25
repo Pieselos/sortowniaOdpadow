@@ -20,6 +20,7 @@ static void handle_stop(int sig) {
 }
 
 int main(){
+    log_set_role(ROLE_LOGGER);
     sim_time_init_from_env();
 
     // signal handling init (SIGTERM -> clean shutdown)
@@ -28,7 +29,7 @@ int main(){
     sigemptyset(&sa.sa_mask);
     sa.sa_flags = 0;
     if(sigaction(SIGTERM, &sa, NULL) == -1){
-        perror("Cannot register SIGTERM handler");
+        log_pfatal("Cannot register SIGTERM handler");
         exit(ERR_SIGNAL);
     }
 
@@ -41,7 +42,7 @@ int main(){
 
     const char* name = getenv("LOGGER_MQ");
     if(name == NULL){
-        fprintf(stderr, "No LOGGER_MQ env. Cannot open mq\n");
+        log_fatal("No LOGGER_MQ env. Cannot open mq");
         exit(ERR_NOENV);
     }
     if(mq_connect(&mq_logger, name, O_RDONLY) == -1){
@@ -60,12 +61,12 @@ int main(){
 
     FILE *log_file = fopen(log_path, "a");
     if(log_file == NULL){
-        perror("Cannot open log file");
+        log_pfatal("Cannot open log file '%s'", log_path);
         mq_disconnect(&mq_logger);
         exit(ERR_LOG_OPEN);
     }
 
-    log_stdout(ROLE_LOGGER, "Zaczalem dzialac (plik=%s)", log_path);
+    log_stdout("Zaczalem dzialac (plik=%s)", log_path);
 
     // main loop: blocking mq_read() sleeps at 0% CPU until a message or SIGTERM arrives
     char buffer[MAX_MSG_SIZE + 1];
@@ -94,7 +95,7 @@ int main(){
         }
     }
 
-    log_stdout(ROLE_LOGGER, "Koncze prace");
+    log_stdout("Koncze prace");
     fclose(log_file);
     mq_disconnect(&mq_logger);
     return 0;

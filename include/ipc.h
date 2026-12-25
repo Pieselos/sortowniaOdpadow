@@ -68,3 +68,52 @@ int mq_connect(mq_struct *mq, const char *name, int flags);
  * @return 0 on success, or -1 on error.
  */
 int mq_disconnect(mq_struct *mq); 
+
+// Shared memory (System V)
+
+typedef struct {
+    int id;
+    void *ptr;
+    size_t size;
+} shm_struct;
+
+// SHM declarations
+
+/**
+ * @brief Creates and attaches a new System V shared memory segment (parent process).
+ * @param shm Output pointer to shm_struct to initialize.
+ * @param key IPC_PRIVATE or a key from ftok() (IPC_EXCL is added when key != IPC_PRIVATE).
+ * @param size Segment size in bytes (must be > 0).
+ * @return 0 on success, or -1 on error (sets errno).
+ */
+int shm_create(shm_struct *shm, key_t key, size_t size);
+
+/**
+ * @brief Attaches to an existing shared memory segment by its shmid (child processes).
+ * @param shm Output pointer to shm_struct to initialize.
+ * @param shm_id Valid shared memory ID (e.g. from getenv()).
+ * @return 0 on success, or -1 on error (sets errno).
+ */
+int shm_connect_id(shm_struct *shm, int shm_id);
+
+/**
+ * @brief Looks up and attaches to an existing shared memory segment by key (child processes).
+ * @param shm Output pointer to shm_struct to initialize.
+ * @param key Key from ftok() matching the existing segment.
+ * @return 0 on success, or -1 on error (sets errno).
+ */
+int shm_connect_key(shm_struct *shm, key_t key);
+
+/**
+ * @brief Detaches the shared memory segment from the current process without removing it (child cleanup).
+ * @param shm Pointer to shm_struct.
+ * @return 0 on success, or -1 on error.(sets errno)
+ */
+int shm_disconnect(shm_struct *shm);
+
+/**
+ * @brief Detaches and marks the shared memory segment for removal via IPC_RMID (parent cleanup).
+ * @param shm Pointer to shm_struct.
+ * @return 0 on success, or -1 on error.(sets errno)
+ */
+int shm_destroy(shm_struct *shm);

@@ -1,20 +1,20 @@
 #include "process.h"
-#include <stdio.h>
+#include "logger.h"
+
 #include <unistd.h>
 
 pid_t spawn_process(const char *path, char *const argv[]) {
     pid_t pid = fork();
     if (pid == -1) {
-        perror("fork error");
+        log_pwarn("fork failed");
         return -1;
     }
 
     if (pid == 0) {
         execv(path, argv);
-        perror("execv eror");
+        log_pfatal("execv('%s') failed", path);
         _exit(127);
-    } 
+    }
 
     return pid;
 }
-
