@@ -49,3 +49,26 @@ void belt_handle_reset(BeltHandle *belt);
  * @return 0 on success, or -1 on error (sets errno and cleans up partially created resources).
  */
 int belt_create(BeltHandle *belt, key_t key, int capacity, int max_vol, int max_mass);
+
+/**
+ * @brief Connects a child process to an existing belt by its SHM and semaphore IDs.
+ * @param belt Output pointer to BeltHandle to initialize.
+ * @param shm_id Existing SHM segment ID.
+ * @param sem_id Existing SysV semaphore set ID.
+ * @return 0 on success, or -1 on error (sets errno).
+ */
+int belt_connect(BeltHandle *belt, int shm_id, int sem_id);
+
+/**
+ * @brief Detaches the belt SHM segment and resets the handle (child process cleanup).
+ * @param belt Pointer to BeltHandle.
+ * @return 0 on success, or -1 on error (sets errno).
+ */
+int belt_disconnect(BeltHandle *belt);
+
+/**
+ * @brief Detaches and removes the belt SHM segment and SysV semaphore set (parent process cleanup).
+ * @param belt Pointer to BeltHandle.
+ * @return 0 on success, or -1 on error (sets errno).
+ */
+int belt_destroy(BeltHandle *belt);

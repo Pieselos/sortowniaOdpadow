@@ -60,3 +60,76 @@ int belt_create(BeltHandle *belt, key_t key, int capacity, int max_vol, int max_
     // tail, head, etc. are already 0
     return 0;
 } 
+
+int belt_connect(BeltHandle *belt, int shm_id, int sem_id){
+    if(belt == NULL || shm_id < 0 || sem_id < 0){
+        errno = EINVAL;
+        return -1;
+    }
+    
+    belt_handle_reset(belt);
+
+    if(shm_connect_id(&(belt->shm), shm_id) == -1){
+        log_pwarn("Cannot connect to belt");
+        return -1;
+    }
+    
+    if(sem_connect_id(&(belt->sem),sem_id) == -1){
+        int saved_errno = errno;
+        log_pwarn("Cannot connect to belt");
+        shm_disconnect(&(belt->shm));
+        errno = saved_errno;
+        return -1;
+    }
+
+    if(belt->shm.size < sizeof(BeltBuffer) || belt->sem.count < BELT_SEM_COUNT){
+        shm_disconnect(&(belt->shm));
+        belt_handle_reset(belt);
+        errno = EINVAL;
+        return -1;
+    }
+
+    belt->buf = (BeltBuffer *)belt->shm.ptr;
+    return 0;
+}
+
+int belt_disconnect(BeltHandle *belt){
+    if(belt == NULL){
+        errno = EINVAL;
+        return -1;
+    }
+    int status = shm_disconnect(&belt->shm);
+    int saved_errno = errno;
+    belt_handle_reset(belt);
+    if(status == -1){
+        errno = saved_errno;
+    }
+    return status;
+}
+
+int belt_destroy(BeltHandle *belt){
+    if(belt == NULL){
+        errno = EINVAL;
+        return -1;
+    }
+    int status = 0;
+    int saved_errno = 0;
+
+    if(shm_destroy(&belt->shm) == -1){
+        status = -1;
+        saved_errno = errno;
+    }
+    if(sem_destroy(&belt->sem) == -1){
+        if(status == 0){
+            saved_errno = errno;
+        }
+        status = -1;
+    }
+
+    belt_handle_reset(belt);
+    if(status == -1){
+        errno = saved_errno;
+    }
+    return status;
+}
+
