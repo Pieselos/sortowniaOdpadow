@@ -1,24 +1,51 @@
 #pragma once
-
+#include "ipc.h"
 #include <stdbool.h>
 #include "types.h"
 
 /**
- * @brief Bufor cykliczny (ring buffer) przechowywany w pamieci dzielonej (SHM).
+ * @brief Circular buffer (ring buffer) stored in System V shared memory (SHM).
  *
- * Obie tasmy (tasma 1 i tasma 2) uzywaja tych samych limitow: max_vol = K, max_mass = M_belt
- * (0 w polu max_vol/max_mass oznacza opcjonalny brak limitu).
+ * Both belts (belt 1 and belt 2) use the same limits: max_vol = K, max_mass = M_belt
+ * (0 in max_vol/max_mass optionally disables the corresponding limit).
  */
-typedef struct {
-    int capacity;          /* liczba slotow w tablicy items[] */
-    int head;              /* indeks odczytu (konsument) */
-    int tail;              /* indeks zapisu (producent) */
-    int count;             /* biezaca liczba elementow na tasmie */
-    int curr_vol;          /* biezaca suma objetosci na tasmie */
-    int curr_mass;         /* biezaca suma masy na tasmie */
-    int max_vol;           /* limit objetosci K (0 = bez limitu) */
-    int max_mass;          /* limit masy M_belt (0 = bez limitu) */
-    int waiting_producers; /* liczba producentow czekajacych na miejsce (jeśli ) */
-    bool closed;           /* true po sygnale 3 (brak nowych dostaw) */
-    WasteItem items[];     /* flexible array member — rozmiar przydzielany w shmget() */
+typedef struct BeltBuffer {
+    int capacity;          /* number of slots in items[] */
+    int head;              /* read index (consumer) */
+    int tail;              /* write index (producer) */
+    int count;             /* current number of items on the belt */
+    int curr_vol;          /* current total volume on the belt */
+    int curr_mass;         /* current total mass on the belt */
+    int max_vol;           /* volume limit K (0 = unlimited) */
+    int max_mass;          /* mass limit M_belt (0 = unlimited) */
+    int waiting_producers; /* number of producers waiting for space/K/M */
+    bool closed;           /* true after signal 3 (no more deliveries) */
+    WasteItem items[];     /* flexible array member allocated via shmget() */
 } BeltBuffer;
+
+/**
+ * @brief Process-local handle to a belt (SHM + System V semaphore set).
+ */
+typedef struct BeltHandle
+{
+    shm_struct shm;
+    sem_struct sem;
+    BeltBuffer *buf;
+} BeltHandle;
+
+
+/**
+ * @brief Resets BeltHandle fields to safe uninitialized values (-1, NULL, 0).
+ */
+void belt_handle_reset(BeltHandle *belt);
+
+/**
+ * @brief Creates the SHM segment (with flexible array) and SysV semaphore set for a belt (parent process).
+ * @param belt Output pointer to BeltHandle to initialize.
+ * @param key IPC key (e.g. IPC_PRIVATE or result of ftok()).
+ * @param capacity Number of slots in the ring buffer (> 0).
+ * @param max_vol Volume limit K (0 = unlimited).
+ * @param max_mass Mass limit M_belt (0 = unlimited).
+ * @return 0 on success, or -1 on error (sets errno and cleans up partially created resources).
+ */
+int belt_create(BeltHandle *belt, key_t key, int capacity, int max_vol, int max_mass);

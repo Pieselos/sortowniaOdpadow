@@ -3,7 +3,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-typedef struct {
+typedef struct SimTime {
     int64_t real_start_ns; /* CLOCK_MONOTONIC timestamp startu symulacji (ns) */
     int     time_scale;    /* mnoznik przyspieszenia (np. 1, 10, 100, 500) */
     int     start_hour;    /* Tp - godzina otwarcia (0..23) */

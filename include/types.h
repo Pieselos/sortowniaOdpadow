@@ -3,7 +3,7 @@
 #include <sys/types.h>
 #include <stdbool.h>
 
-typedef enum {
+typedef enum wasteType {
     WASTE_A,
     WASTE_B,
     WASTE_C,
@@ -14,13 +14,13 @@ typedef enum {
     WASTE_TYPE_COUNT
 } wasteType;
 
-typedef struct 
+typedef struct WasteItem
 {
     wasteType type;
     pid_t driver_pid;
 } WasteItem;
 
-typedef struct {
+typedef struct WasteSpec {
     const char *name;
     int v;
     int m;
@@ -28,4 +28,9 @@ typedef struct {
     bool hazardous;
 } WasteSpec;
 
+/**
+ * @brief Returns a pointer to the static specification of a waste type (volume, mass, price, hazardous).
+ * @param type Waste type from enum wasteType.
+ * @return Pointer to WasteSpec, or NULL if type is out of range.
+ */
 const WasteSpec *waste_get_spec(wasteType type);

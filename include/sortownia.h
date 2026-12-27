@@ -3,7 +3,7 @@
 #include <sys/types.h>
 #include "config.h"
 
-typedef struct {
+typedef struct SimConfig {
     int time_scale;       /* mnoznik przyspieszenia czasu */
     int start_hour;       /* Tp - godzina otwarcia */
     int end_hour;         /* Tk - godzina zamkniecia */
@@ -20,7 +20,7 @@ typedef struct {
     int sort_max_sec;     /* maks. czas posortowania 1 odpadu (s sym.) */
 } SimConfig;
 
-typedef struct {
+typedef struct ChildPids {
     pid_t logger;
     pid_t kasa;
     pid_t dyspozytor;

@@ -1,6 +1,6 @@
 #pragma once
 
-typedef enum {
+typedef enum LogRole {
     ROLE_SORTOWNIA = 0,
     ROLE_LOGGER,
     ROLE_DYSPOZYTOR,

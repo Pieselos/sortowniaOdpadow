@@ -15,7 +15,7 @@
 #define ANSI_LEVEL_WARN   "\033[1;93m"    /* bold bright yellow */
 #define ANSI_LEVEL_FATAL  "\033[1;97;41m" /* bold bright white on red background */
 
-typedef struct {
+typedef struct RoleStyle {
     const char *label;
     const char *color;
 } RoleStyle;

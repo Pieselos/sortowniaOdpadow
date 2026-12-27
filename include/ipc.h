@@ -5,7 +5,7 @@
 
 // Message queue
 
-typedef struct {
+typedef struct mq_struct {
     mqd_t fd;
     char name[MQ_NAME_LEN];
 } mq_struct;
@@ -71,7 +71,7 @@ int mq_disconnect(mq_struct *mq);
 
 // Shared memory (System V)
 
-typedef struct {
+typedef struct shm_struct {
     int id;
     void *ptr;
     size_t size;
@@ -117,3 +117,81 @@ int shm_disconnect(shm_struct *shm);
  * @return 0 on success, or -1 on error.(sets errno)
  */
 int shm_destroy(shm_struct *shm);
+
+// Semaphores (System V)
+
+typedef struct sem_struct {
+    int id;
+    int count;
+} sem_struct;
+
+// SEM declarations
+
+/**
+ * @brief Creates a new System V semaphore set (parent process).
+ * @param sem Output pointer to sem_struct to initialize.
+ * @param key IPC_PRIVATE or a key from ftok() (IPC_EXCL is added when key != IPC_PRIVATE).
+ * @param count Number of semaphores in the set (must be > 0).
+ * @return 0 on success, or -1 on error (sets errno).
+ */
+int sem_create(sem_struct *sem, key_t key, int count);
+
+/**
+ * @brief Connects to an existing System V semaphore set by its semid and reads its size via IPC_STAT (child processes).
+ * @param sem Output pointer to sem_struct to initialize.
+ * @param sem_id Valid semaphore set ID (e.g. from getenv()).
+ * @return 0 on success, or -1 on error (sets errno).
+ */
+int sem_connect_id(sem_struct *sem, int sem_id);
+
+/**
+ * @brief Looks up an existing System V semaphore set by key and reads its size via IPC_STAT (child processes).
+ * @param sem Output pointer to sem_struct to initialize.
+ * @param key Key from ftok() matching the existing set (cannot be IPC_PRIVATE).
+ * @return 0 on success, or -1 on error (sets errno).
+ */
+int sem_connect_key(sem_struct *sem, key_t key);
+
+/**
+ * @brief Performs a single semop() operation with arbitrary delta and flags.
+ * @param sem Pointer to an initialized sem_struct.
+ * @param sem_num Semaphore index within the set (0 .. sem->count - 1).
+ * @param delta Operation delta (< 0 waits/decrements, > 0 increments, 0 waits for zero).
+ * @param flags semop() flags (e.g. 0, IPC_NOWAIT, SEM_UNDO).
+ * @return 0 on success, or -1 on error/EINTR/EAGAIN (sets errno).
+ */
+int sem_op(const sem_struct *sem, int sem_num, short delta, short flags);
+
+/**
+ * @brief Performs a P (decrement by 1) operation via sem_op().
+ * @param sem Pointer to an initialized sem_struct.
+ * @param sem_num Semaphore index within the set (0 .. sem->count - 1).
+ * @param flags semop() flags (e.g. 0, IPC_NOWAIT, SEM_UNDO).
+ * @return 0 on success, or -1 on error/EINTR/EAGAIN (sets errno).
+ */
+int sem_down(const sem_struct *sem, int sem_num, short flags);
+
+/**
+ * @brief Performs a V (increment by 1) operation via sem_op().
+ * @param sem Pointer to an initialized sem_struct.
+ * @param sem_num Semaphore index within the set (0 .. sem->count - 1).
+ * @param flags semop() flags (e.g. 0, IPC_NOWAIT, SEM_UNDO).
+ * @return 0 on success, or -1 on error/EINTR/EAGAIN (sets errno).
+ */
+int sem_up(const sem_struct *sem, int sem_num, short flags);
+
+/**
+ * @brief Sets the value of a single semaphore via semctl(SETVAL).
+ * @param sem Pointer to an initialized sem_struct.
+ * @param sem_num Semaphore index within the set (0 .. sem->count - 1).
+ * @param val Non-negative value to assign (must be >= 0).
+ * @return 0 on success, or -1 on error (sets errno).
+ */
+int sem_setval(const sem_struct *sem, int sem_num, int val);
+
+/**
+ * @brief Removes the semaphore set via IPC_RMID and resets sem (parent cleanup, idempotent when id < 0).
+ * @param sem Pointer to sem_struct.
+ * @return 0 on success, or -1 on error (sets errno).
+ */
+int sem_destroy(sem_struct *sem);
