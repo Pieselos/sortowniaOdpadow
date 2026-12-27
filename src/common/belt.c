@@ -4,6 +4,7 @@
 #include <errno.h>  
 #include <stddef.h> 
 
+
 typedef enum BeltSemIndex {
     BELT_SEM_MUTEX,
     BELT_SEM_ITEMS,
@@ -133,3 +134,163 @@ int belt_destroy(BeltHandle *belt){
     return status;
 }
 
+/**
+ * @brief Checks whether item fits within the belt's slot, volume, and mass limits.
+ * @note Must be called while holding BELT_SEM_MUTEX.
+ */
+static bool belt_can_push(const BeltBuffer *buffer, const WasteItem item){
+    if(buffer == NULL){
+        return false;
+    }
+    WasteSpec const *spec =  waste_get_spec(item.type);
+    if(spec == NULL){
+        return false;
+    }
+    if(buffer->capacity > buffer->count && 
+    (buffer->max_mass == 0 || buffer->curr_mass + spec->m <= buffer->max_mass )&&
+    (buffer->max_vol == 0 || buffer->curr_vol + spec->v <= buffer->max_vol)
+    ) {
+        return true;
+    }
+    return false;
+} 
+
+int belt_push(BeltHandle *belt, WasteItem item){
+    if(belt == NULL || belt->buf == NULL){
+        errno = EINVAL;
+        return -1;
+    }
+    const WasteSpec* item_spec = waste_get_spec(item.type);
+    if(item_spec == NULL || item.driver_id < 0){
+        log_warn("Item of unknown type or owner cannot be pushed.");
+        errno = EINVAL;
+        return -1;
+    } 
+    BeltBuffer *buff = belt->buf;
+
+    if((buff->max_vol > 0 && buff->max_vol < item_spec->v) ||
+    (buff->max_mass > 0 && buff->max_mass < item_spec->m)
+    ){
+        log_warn("Waste item is too big for this belt");
+        errno = EINVAL;
+        return -1;
+    }
+
+    sem_struct *ptr_belt_sem = &(belt->sem);
+    while (true){
+        if( sem_down(ptr_belt_sem, BELT_SEM_MUTEX, SEM_UNDO) == -1){
+            return -1;
+        }
+        if(buff->closed){
+            if(sem_up(ptr_belt_sem, BELT_SEM_MUTEX, SEM_UNDO) == -1){
+                return -1;
+            }
+            errno = EPIPE;
+            return -1;
+        }
+        if(!belt_can_push(buff, item)){
+            buff->waiting_producers++;
+            if(sem_up(ptr_belt_sem, BELT_SEM_MUTEX, SEM_UNDO) == -1){
+                buff->waiting_producers--;
+                return -1;
+            }
+            if(sem_down(ptr_belt_sem, BELT_SEM_SPACE, 0) == -1){
+                int saved_errno = errno;
+                int locked;
+                // Cleanup after failure. Waiting for mutex to make sure cleanup is done. 
+                while ((locked = sem_down(ptr_belt_sem, BELT_SEM_MUTEX, SEM_UNDO)) == -1 &&
+                errno == EINTR) {}
+                if(locked == 0){
+                    if (buff->waiting_producers > 0){
+                        buff->waiting_producers--;
+                    }else{
+                        // Worker probably already got something off belt space is avalable.
+                        // If 1 we clean up. if 0 it is already clean we go on.
+                        sem_down(ptr_belt_sem, BELT_SEM_SPACE, IPC_NOWAIT);
+                    }
+                    sem_up(ptr_belt_sem, BELT_SEM_MUTEX, SEM_UNDO);
+                }
+                errno = saved_errno;
+                return -1;
+            }
+            continue;
+        }
+        buff->items[buff->tail] = item;
+        buff->tail = (buff->tail + 1) % buff->capacity;
+        buff->count++;
+        buff->curr_vol += item_spec->v;
+        buff->curr_mass += item_spec->m;
+        // Nothing to clean up. If those fail probably whole sem is down.
+        if(sem_up(ptr_belt_sem, BELT_SEM_MUTEX, SEM_UNDO) == -1){
+            return -1;
+        }
+        if(sem_up(ptr_belt_sem, BELT_SEM_ITEMS, 0) == -1){
+            return -1;
+        }
+        return 0;        
+    }    
+}
+
+int belt_pop(BeltHandle *belt, WasteItem *out){
+    if(belt == NULL || out == NULL || belt->buf == NULL){
+        errno = EINVAL;
+        return -1;
+    }
+    
+    sem_struct *ptr_belt_sem = &(belt->sem);
+    BeltBuffer *buff = belt->buf;
+
+    while (true)
+    {
+        if(sem_down(ptr_belt_sem, BELT_SEM_ITEMS, 0) == -1){
+            return -1;
+        }
+        if(sem_down(ptr_belt_sem, BELT_SEM_MUTEX, SEM_UNDO) == -1){
+            int saved_errno = errno;
+            sem_up(ptr_belt_sem, BELT_SEM_ITEMS, 0);
+            errno = saved_errno;
+            return -1;
+        }
+        if(buff->count == 0 && buff->closed){
+            sem_up(ptr_belt_sem, BELT_SEM_MUTEX, SEM_UNDO);
+            return 0;
+        }
+        if(buff->count == 0 && !buff->closed){
+            sem_up(ptr_belt_sem, BELT_SEM_MUTEX, SEM_UNDO);
+            continue;
+        }
+
+        buff->count--;
+        WasteItem item = buff->items[buff->head];
+        buff->head = (buff->head + 1) % buff->capacity;
+        const WasteSpec *itemSpec = waste_get_spec(item.type);
+        if(itemSpec == NULL){
+            log_warn("Popped waste of unknown type");
+            bool wake_producer = false;
+            if(buff->waiting_producers > 0){
+                wake_producer = true;
+                buff->waiting_producers--;
+            }
+            sem_up(ptr_belt_sem, BELT_SEM_MUTEX, SEM_UNDO);
+            if(wake_producer){
+                sem_up(ptr_belt_sem, BELT_SEM_SPACE, 0);
+            }
+            errno = EINVAL;
+            return -1;
+        }
+        buff->curr_mass -= itemSpec->m;
+        buff->curr_vol -= itemSpec->v;
+        bool wake_producer = false;
+        if(buff->waiting_producers > 0){
+            buff->waiting_producers--;
+            wake_producer = true;
+        }
+        sem_up(ptr_belt_sem, BELT_SEM_MUTEX, SEM_UNDO);
+        if(wake_producer){
+            sem_up(ptr_belt_sem, BELT_SEM_SPACE, 0);
+        }
+        *out = item;
+        return 1;
+    }
+    
+}

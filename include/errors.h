@@ -9,5 +9,6 @@ typedef enum ErrCode {
     ERR_NOENV,
     ERR_LOG_OPEN,
     ERR_SIGNAL,
-    ERR_INVALID_ARG
+    ERR_INVALID_ARG,
+    ERR_ALLOC
 } ErrCode;

@@ -2,6 +2,7 @@
 #include <sys/types.h>  
 #include <mqueue.h>   
 #include "config.h"  
+#include <sys/sem.h>
 
 // Message queue
 

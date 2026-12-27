@@ -13,19 +13,33 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
-static void child_pids_init(ChildPids *pids, int truck_count) {
+static int child_pids_init(ChildPids *pids, int truck_count) {
     pids->logger = (pid_t)-1;
     pids->kasa = (pid_t)-1;
     pids->dyspozytor = (pid_t)-1;
     pids->pracownik_p4 = (pid_t)-1;
-    pids->truck_count = truck_count;
+    pids->smieciarka = NULL;
+    pids->truck_count = 0;
 
     for (int i = 0; i < SORTER_COUNT; i++) {
         pids->pracownik[i] = (pid_t)-1;
     }
-    for (int i = 0; i < MAX_TRUCKS; i++) {
+
+    pids->smieciarka = calloc((size_t)truck_count, sizeof(pid_t));
+    if (pids->smieciarka == NULL) {
+        return -1;
+    }
+    pids->truck_count = truck_count;
+    for (int i = 0; i < truck_count; i++) {
         pids->smieciarka[i] = (pid_t)-1;
     }
+    return 0;
+}
+
+static void child_pids_free(ChildPids *pids) {
+    free(pids->smieciarka);
+    pids->smieciarka = NULL;
+    pids->truck_count = 0;
 }
 
 int main(int argc, char *argv[]) {
@@ -43,7 +57,10 @@ int main(int argc, char *argv[]) {
     }
 
     ChildPids pids;
-    child_pids_init(&pids, cfg.truck_count);
+    if (child_pids_init(&pids, cfg.truck_count) == -1) {
+        log_pfatal("Cannot allocate truck PID array (S=%d)", cfg.truck_count);
+        exit(ERR_ALLOC);
+    }
 
     SimTime sim_t = {
         .real_start_ns = sim_now_monotonic_ns(),
@@ -53,17 +70,20 @@ int main(int argc, char *argv[]) {
     sim_time_init(&sim_t);
     if (sim_time_export_env(&sim_t) == -1) {
         log_pfatal("Cannot export simulation time env");
+        child_pids_free(&pids);
         exit(ERR_ENV_CHANGE);
     }
 
     mq_struct logger_mq;
     if (mq_create(&logger_mq) == -1) {
         log_pfatal("Cannot create logger mq");
+        child_pids_free(&pids);
         exit(ERR_MSQCREATE);
     }
     if (log_client_init(logger_mq.name) == -1) {
         log_pfatal("Cannot init log client for main");
         mq_destroy(&logger_mq);
+        child_pids_free(&pids);
         exit(ERR_MSQCONNECT);
     }
     log_event(
@@ -89,6 +109,7 @@ int main(int argc, char *argv[]) {
         log_pfatal("Cannot set LOGGER_MQ env");
         log_client_close();
         mq_destroy(&logger_mq);
+        child_pids_free(&pids);
         exit(ERR_ENV_CHANGE);
     }
 
@@ -97,6 +118,7 @@ int main(int argc, char *argv[]) {
     if (pids.logger == (pid_t)-1) {
         log_client_close();
         mq_destroy(&logger_mq);
+        child_pids_free(&pids);
         exit(ERR_LOGGER_EXEC);
     }
     log_event("Uruchomiono proces logger (pid=%d)", (int)pids.logger);
@@ -118,6 +140,7 @@ int main(int argc, char *argv[]) {
         pids.logger = (pid_t)-1;
     }
     mq_destroy(&logger_mq);
+    child_pids_free(&pids);
     log_stdout("Usunieto kolejke");
     return ERR_OK;
 }

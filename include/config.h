@@ -13,7 +13,7 @@
 #define SIM_DEFAULT_SCALE      1   /* domyslne przyspieszenie (1x) */
 
 /* Limity strukturalne */
-#define MAX_TRUCKS             64  /* maks. liczba smieciarek (rozmiar tablic bez malloc) */
+#define MAX_TRUCKS             4096 /* gorny limit CLI dla liczby smieciarek (tablica PID-ow alokowana dynamicznie) */
 #define SORTER_COUNT           3   /* P1, P2, P3 */
 #define HALL_MAX_TRUCKS        3   /* maks. liczba smieciarek jednoczesnie w hali */
 #define MAX_WASTE_UNIT_SIZE    6   /* maks. jednostkowa masa (F2) i objetosc (F1) */

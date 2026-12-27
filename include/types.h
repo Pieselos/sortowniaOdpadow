@@ -1,6 +1,5 @@
 #pragma once
 
-#include <sys/types.h>
 #include <stdbool.h>
 
 typedef enum wasteType {
@@ -17,7 +16,7 @@ typedef enum wasteType {
 typedef struct WasteItem
 {
     wasteType type;
-    pid_t driver_pid;
+    int driver_id; /* 0 .. S - 1 */
 } WasteItem;
 
 typedef struct WasteSpec {

@@ -26,6 +26,6 @@ typedef struct ChildPids {
     pid_t dyspozytor;
     pid_t pracownik[SORTER_COUNT];  /* P1, P2, P3 */
     pid_t pracownik_p4;
-    pid_t smieciarka[MAX_TRUCKS];   /* aktywne indeksy: 0 .. truck_count - 1 */
+    pid_t *smieciarka;              /* dynamic array: indices 0 .. truck_count - 1 */
     int truck_count;
 } ChildPids;

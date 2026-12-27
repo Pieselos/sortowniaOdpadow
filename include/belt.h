@@ -72,3 +72,51 @@ int belt_disconnect(BeltHandle *belt);
  * @return 0 on success, or -1 on error (sets errno).
  */
 int belt_destroy(BeltHandle *belt);
+
+/**
+ * @brief Pushes a waste item onto the belt, blocking if capacity, volume, or mass limits are reached.
+ * @param belt Pointer to an initialized BeltHandle.
+ * @param item Waste item to place on the belt (type must be valid and driver_id >= 0).
+ * @return 0 on success, or -1 on error (sets errno: EINVAL for invalid arguments/oversized item,
+ *         EPIPE if the belt is closed, EINTR if interrupted by a signal while waiting).
+ */
+int belt_push(BeltHandle *belt, WasteItem item);
+
+/**
+ * @brief Pops the oldest waste item from the belt, blocking until an item is available or the belt is closed.
+ * @param belt Pointer to an initialized BeltHandle.
+ * @param out Output pointer where the popped WasteItem will be stored.
+ * @return 1 if an item was popped, 0 if the belt is closed and empty (EOF),
+ *         or -1 on error (sets errno, e.g. EINVAL or EINTR if interrupted by a signal).
+ */
+int belt_pop(BeltHandle *belt, WasteItem *out);
+
+/**
+ * @brief Marks the belt as closed and wakes all waiting consumers and producers.
+ *
+ * Consumers will continue draining remaining items until the belt is empty, then receive 0 from belt_pop().
+ * Any producers waiting for space will wake up and receive -1 with errno == EPIPE.
+ * Safe to call multiple times (idempotent).
+ *
+ * @param belt Pointer to an initialized BeltHandle.
+ * @param consumer_count Number of consumer processes to wake via BELT_SEM_ITEMS (>= 0; e.g. 3 for belt 1, 1 for belt 2).
+ * @return 0 on success, or -1 on error (sets errno).
+ */
+int belt_close(BeltHandle *belt, int consumer_count);
+
+
+
+/**
+ * @brief Pushes a waste item onto the belt, blocking until capacity, volume, and mass limits allow it.
+ *
+ * Fails immediately with EINVAL if the handle/item is invalid or if the item exceeds the belt's
+ * configured limits on an empty belt. Returns -1 with errno = EPIPE if the belt has been closed,
+ * or -1 with errno = EINTR if interrupted by a signal while waiting.
+ *
+ * @param belt Pointer to an initialized BeltHandle.
+ * @param item WasteItem to place on the belt.
+ * @return 0 on success, or -1 on error (sets errno).
+ */
+int belt_push(BeltHandle *belt, WasteItem item);
+
+int belt_pop(BeltHandle *belt, WasteItem *out);
