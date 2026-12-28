@@ -1,0 +1,176 @@
+#include "state.h"
+#include "logger.h"
+#include <errno.h>
+#include <stddef.h>
+#include <unistd.h>
+
+typedef enum StateSemIndex {
+    STATE_SEM_MUTEX,
+    STATE_SEM_HALL,
+    STATE_SEM_UNLOAD,
+    STATE_SEM_COUNT
+} StateSemIndex;
+
+void state_handle_reset(StateHandle *handle) {
+    if(handle == NULL){
+        return;
+    }
+    handle->sem.count = 0;
+    handle->sem.id = -1;
+    handle->shm.id = -1;
+    handle->shm.ptr = NULL;
+    handle->shm.size = 0;
+    handle->state = NULL;
+}
+
+int state_create(StateHandle *handle, key_t key, const SimConfig *cfg) {
+    if(handle == NULL || key == (key_t)-1 || cfg == NULL || cfg->truck_count <= 0){
+        errno = EINVAL;
+        return -1;
+    }
+    state_handle_reset(handle);
+    sem_struct handle_sem;
+    if(sem_create(&handle_sem, key, STATE_SEM_COUNT) == -1){
+        
+        log_pwarn("Cannot create sem for shared state");
+        return -1;
+    }
+    if(sem_setval(&handle_sem, STATE_SEM_MUTEX, 1) == -1 ||
+    sem_setval(&handle_sem, STATE_SEM_HALL, HALL_MAX_TRUCKS) == -1 ||
+    sem_setval(&handle_sem, STATE_SEM_UNLOAD, 1) == -1){
+        int saved_errno = errno;
+        log_pwarn("Cannot initialize sem values of shared state");
+        sem_destroy(&handle_sem);
+        errno = saved_errno;
+        return -1;
+    }
+    size_t handle_shm_size = sizeof(SharedState) + cfg->truck_count*sizeof(DriverState);
+    shm_struct handle_shm;
+    if(shm_create(&handle_shm, key, handle_shm_size) == -1){
+        int saved_errno = errno;
+        log_pwarn("Cannot create shm for shared state");
+        sem_destroy(&handle_sem);
+        errno = saved_errno;
+        return -1;
+    }
+    
+    SharedState *st = (SharedState *)handle_shm.ptr;
+    st->cfg = *cfg;
+    st->belt1_shm_id = -1;
+    st->belt1_sem_id = -1;
+    st->belt2_shm_id = -1;
+    st->belt2_sem_id = -1;
+    st->kasa_mq_name[0] = '\0';
+
+    st->sortownia_pid = getpid();
+    st->kasa_pid = (pid_t)-1;
+    for (int i = 0; i < SORTER_COUNT; i++) {
+        st->pracownik_pids[i] = (pid_t)-1;
+    }
+    st->pracownik_p4_pid = (pid_t)-1;
+    st->unloading_truck_pid = (pid_t)-1;
+
+    st->stop_deliveries = false;
+    st->p4_away = false;
+    st->active_trucks = cfg->truck_count;
+    st->hall_trucks = 0;
+    st->truck_count = cfg->truck_count;
+
+    for (int i = 0; i < cfg->truck_count; i++) {
+        st->drivers[i].id = i;
+        st->drivers[i].pid = (pid_t)-1;
+        st->drivers[i].cash_grosze = 0;
+        st->drivers[i].balance_grosze = 0;
+        st->drivers[i].last_midday_day = 0;
+        st->drivers[i].last_endday_day = 0;
+        st->drivers[i].contract_active = true;
+    }
+
+    handle->sem = handle_sem;
+    handle->shm = handle_shm;
+    handle->state = st;
+    return 0;
+}
+
+int state_connect(StateHandle *handle, int shm_id, int sem_id) {
+    if(handle == NULL || shm_id < 0 || sem_id < 0){
+        errno = EINVAL;
+        return -1;
+    }
+    state_handle_reset(handle);
+    sem_struct handle_sem;
+    if(sem_connect_id(&handle_sem, sem_id) == -1){
+        log_pwarn("Cannot connect sem to shared state");
+        return -1;
+    }
+    shm_struct handle_shm;
+    if(shm_connect_id(&handle_shm, shm_id) == -1){
+        log_pwarn("Cannot connect shm to shared state");
+        return -1;
+    }
+    SharedState *st = (SharedState *)handle_shm.ptr;
+    if (handle_sem.count < STATE_SEM_COUNT ||
+     handle_shm.size < sizeof(SharedState) ||
+     st->truck_count <= 0 ||
+     handle_shm.size < sizeof(SharedState) + (size_t)st->truck_count * sizeof(DriverState)) 
+    {
+        log_warn("Shared state IPC mismatch (shm_id=%d, size=%zu, sem_id=%d, sem_count=%d)",
+         shm_id, handle_shm.size, sem_id, handle_sem.count);
+        shm_disconnect(&handle_shm);
+        errno = EINVAL;
+        return -1;
+    }
+    handle->sem = handle_sem;
+    handle->shm = handle_shm;
+    handle->state = (SharedState*)handle->shm.ptr;
+    return 0;
+}
+
+int state_disconnect(StateHandle *handle) {
+    (void)handle;
+    errno = ENOSYS;
+    return -1;
+}
+
+int state_destroy(StateHandle *handle) {
+    (void)handle;
+    errno = ENOSYS;
+    return -1;
+}
+
+int state_lock(StateHandle *handle) {
+    (void)handle;
+    errno = ENOSYS;
+    return -1;
+}
+
+int state_unlock(StateHandle *handle) {
+    (void)handle;
+    errno = ENOSYS;
+    return -1;
+}
+
+int hall_enter(StateHandle *handle) {
+    (void)handle;
+    errno = ENOSYS;
+    return -1;
+}
+
+int hall_leave(StateHandle *handle) {
+    (void)handle;
+    errno = ENOSYS;
+    return -1;
+}
+
+int hall_start_unload(StateHandle *handle, pid_t truck_pid) {
+    (void)handle;
+    (void)truck_pid;
+    errno = ENOSYS;
+    return -1;
+}
+
+int hall_finish_unload(StateHandle *handle) {
+    (void)handle;
+    errno = ENOSYS;
+    return -1;
+}

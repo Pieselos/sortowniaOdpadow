@@ -104,19 +104,3 @@ int belt_pop(BeltHandle *belt, WasteItem *out);
  */
 int belt_close(BeltHandle *belt, int consumer_count);
 
-
-
-/**
- * @brief Pushes a waste item onto the belt, blocking until capacity, volume, and mass limits allow it.
- *
- * Fails immediately with EINVAL if the handle/item is invalid or if the item exceeds the belt's
- * configured limits on an empty belt. Returns -1 with errno = EPIPE if the belt has been closed,
- * or -1 with errno = EINTR if interrupted by a signal while waiting.
- *
- * @param belt Pointer to an initialized BeltHandle.
- * @param item WasteItem to place on the belt.
- * @return 0 on success, or -1 on error (sets errno).
- */
-int belt_push(BeltHandle *belt, WasteItem item);
-
-int belt_pop(BeltHandle *belt, WasteItem *out);

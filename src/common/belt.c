@@ -2,6 +2,7 @@
 #include "ipc.h"
 #include "logger.h"
 #include <errno.h>  
+#include <limits.h>
 #include <stddef.h> 
 
 
@@ -252,10 +253,12 @@ int belt_pop(BeltHandle *belt, WasteItem *out){
             return -1;
         }
         if(buff->count == 0 && buff->closed){
+            // Work is done
             sem_up(ptr_belt_sem, BELT_SEM_MUTEX, SEM_UNDO);
             return 0;
         }
         if(buff->count == 0 && !buff->closed){
+            // False wake-up 
             sem_up(ptr_belt_sem, BELT_SEM_MUTEX, SEM_UNDO);
             continue;
         }
@@ -294,3 +297,52 @@ int belt_pop(BeltHandle *belt, WasteItem *out){
     }
     
 }
+
+int belt_close(BeltHandle *belt, int consumer_count) {
+    if (belt == NULL || belt->buf == NULL || consumer_count < 0 || consumer_count > SHRT_MAX) {
+        errno = EINVAL;
+        return -1;
+    }
+
+    sem_struct *ptr_belt_sem = &(belt->sem);
+    while (sem_down(ptr_belt_sem, BELT_SEM_MUTEX, SEM_UNDO) == -1) {
+        if (errno != EINTR) {
+            return -1;
+        }
+    }
+
+    bool already_closed = belt->buf->closed;
+    belt->buf->closed = true;
+    int producers_to_wake = belt->buf->waiting_producers;
+    belt->buf->waiting_producers = 0;
+
+    if (sem_up(ptr_belt_sem, BELT_SEM_MUTEX, SEM_UNDO) == -1) {
+        return -1;
+    }
+
+    int status = 0;
+    int saved_errno = 0;
+
+    if (!already_closed && consumer_count > 0) {
+        if (sem_op(ptr_belt_sem, BELT_SEM_ITEMS, (short)consumer_count, 0) == -1) {
+            status = -1;
+            saved_errno = errno;
+        }
+    }
+
+    if (producers_to_wake > 0) {
+        if (sem_op(ptr_belt_sem, BELT_SEM_SPACE, (short)producers_to_wake, 0) == -1) {
+            if (status == 0) {
+                saved_errno = errno;
+            }
+            status = -1;
+        }
+    }
+
+    if (status == -1) {
+        errno = saved_errno;
+    }
+    return status;
+}
+
+
