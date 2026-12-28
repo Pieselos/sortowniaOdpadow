@@ -127,50 +127,173 @@ int state_connect(StateHandle *handle, int shm_id, int sem_id) {
 }
 
 int state_disconnect(StateHandle *handle) {
-    (void)handle;
-    errno = ENOSYS;
-    return -1;
+    if(handle == NULL){
+        errno = EINVAL;
+        return -1;
+    }
+    if(shm_disconnect(&(handle->shm)) == -1){
+        log_pwarn("Cannot disconnect shm from stared state handle");
+        state_handle_reset(handle);
+        return -1;
+    }
+    state_handle_reset(handle);
+    return 0;
 }
 
+
+
 int state_destroy(StateHandle *handle) {
-    (void)handle;
-    errno = ENOSYS;
-    return -1;
+    if(handle == NULL){
+            errno = EINVAL;
+            return -1;
+    }
+    int status = 0;
+    if(shm_destroy(&(handle->shm)) == -1){
+        log_pwarn("Could not destroy shm for shared state");
+        status = -1;
+    }
+    if(sem_destroy(&(handle->sem)) == -1){
+        log_pwarn("Could not destroy sem for shared state");
+        status = -1;
+    }
+    state_handle_reset(handle);
+    return status;
 }
 
 int state_lock(StateHandle *handle) {
-    (void)handle;
-    errno = ENOSYS;
-    return -1;
+    
+    if(handle == NULL){
+            errno = EINVAL;
+            return -1;
+    }
+    
+    while (sem_down(&(handle->sem), STATE_SEM_MUTEX, SEM_UNDO) == -1) {
+        if (errno != EINTR) {
+            return -1;
+        }
+    }
+    return 0;
 }
 
 int state_unlock(StateHandle *handle) {
-    (void)handle;
-    errno = ENOSYS;
-    return -1;
+    if(handle == NULL){
+            errno = EINVAL;
+            return -1;
+    }
+    if (sem_up(&(handle->sem), STATE_SEM_MUTEX, SEM_UNDO) == -1){
+        return -1;
+    }
+    return 0;
 }
 
 int hall_enter(StateHandle *handle) {
-    (void)handle;
-    errno = ENOSYS;
-    return -1;
+    if(handle == NULL || handle->state == NULL){
+            errno = EINVAL;
+            return -1;
+    } 
+    sem_struct* ptr_handle_sem = &(handle->sem);
+    if(sem_down(ptr_handle_sem, STATE_SEM_HALL, SEM_UNDO) == -1){
+        return -1;
+    }
+    if(state_lock(handle) == -1){
+        int saved_errno = errno;
+        sem_up(ptr_handle_sem, STATE_SEM_HALL, SEM_UNDO);
+        errno = saved_errno;
+        return -1;
+    }
+    handle->state->hall_trucks++;
+    if (state_unlock(handle) == -1){
+        return -1;
+    }
+    return 0;
 }
 
 int hall_leave(StateHandle *handle) {
-    (void)handle;
-    errno = ENOSYS;
-    return -1;
+    if (handle == NULL || handle->state == NULL) {
+        errno = EINVAL;
+        return -1;
+    }
+
+    int status = 0;
+    int saved_errno = 0;
+
+    if (state_lock(handle) == 0) {
+        if (handle->state->hall_trucks > 0) {
+            handle->state->hall_trucks--;
+        }
+        if (state_unlock(handle) == -1) {
+            status = -1;
+            saved_errno = errno;
+        }
+    } else {
+        status = -1;
+        saved_errno = errno;
+    }
+
+    if (sem_up(&(handle->sem), STATE_SEM_HALL, SEM_UNDO) == -1) {
+        if (status == 0) {
+            saved_errno = errno;
+        }
+        status = -1;
+    }
+
+    if (status == -1) {
+        errno = saved_errno;
+    }
+    return status;
 }
 
 int hall_start_unload(StateHandle *handle, pid_t truck_pid) {
-    (void)handle;
-    (void)truck_pid;
-    errno = ENOSYS;
-    return -1;
+    if (handle == NULL || handle->state == NULL || truck_pid <= 0) {
+        errno = EINVAL;
+        return -1;
+    }
+    sem_struct *ptr_handle_sem = &(handle->sem);
+    if(sem_down(ptr_handle_sem, STATE_SEM_UNLOAD, SEM_UNDO) == -1){
+        return -1;
+    }
+    if(state_lock(handle) == -1){
+        int saved_errno = errno;
+        sem_up(ptr_handle_sem, STATE_SEM_UNLOAD, SEM_UNDO);
+        errno = saved_errno;
+        return -1;
+    }
+    handle->state->unloading_truck_pid = truck_pid;
+    if(state_unlock(handle) == -1){
+        return -1;
+    }
+    return 0;
 }
 
 int hall_finish_unload(StateHandle *handle) {
-    (void)handle;
-    errno = ENOSYS;
-    return -1;
+    if (handle == NULL || handle->state == NULL) {
+        errno = EINVAL;
+        return -1;
+    }
+
+    int status = 0;
+    int saved_errno = 0;
+
+    if (state_lock(handle) == 0) {
+        handle->state->unloading_truck_pid = (pid_t)-1;
+        if (state_unlock(handle) == -1) {
+            status = -1;
+            saved_errno = errno;
+        }
+    } else {
+        status = -1;
+        saved_errno = errno;
+    }
+
+    if (sem_up(&(handle->sem), STATE_SEM_UNLOAD, SEM_UNDO) == -1) {
+        if (status == 0) {
+            saved_errno = errno;
+        }
+        status = -1;
+    }
+
+    if (status == -1) {
+        errno = saved_errno;
+    }
+    return status;
 }
