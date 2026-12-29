@@ -24,6 +24,7 @@ typedef struct SharedState {
     int belt2_shm_id;
     int belt2_sem_id;
     char kasa_mq_name[MQ_NAME_LEN];
+    int kasa_settle_sem_id;
 
     /* Process PIDs for signal routing (signals 1, 2, 3) */
     pid_t sortownia_pid;
@@ -74,6 +75,20 @@ int state_create(StateHandle *handle, key_t key, const SimConfig *cfg);
  * @return 0 on success, or -1 on error (sets errno).
  */
 int state_connect(StateHandle *handle, int shm_id, int sem_id);
+
+/**
+ * @brief Exports SharedState IPC IDs to STATE_SHM_ID and STATE_SEM_ID env vars (parent process).
+ * @param handle Pointer to an initialized StateHandle.
+ * @return 0 on success, or -1 on error (sets errno).
+ */
+int state_export_env(const StateHandle *handle);
+
+/**
+ * @brief Connects a child process to SharedState using STATE_SHM_ID and STATE_SEM_ID env vars.
+ * @param handle Output pointer to StateHandle to initialize.
+ * @return 0 on success, or -1 on error (sets errno).
+ */
+int state_connect_from_env(StateHandle *handle);
 
 /**
  * @brief Detaches the SharedState SHM segment and resets the handle (child process cleanup).

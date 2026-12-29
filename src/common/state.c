@@ -1,7 +1,10 @@
 #include "state.h"
 #include "logger.h"
 #include <errno.h>
+#include <limits.h>
 #include <stddef.h>
+#include <stdio.h>
+#include <stdlib.h>
 #include <unistd.h>
 
 typedef enum StateSemIndex {
@@ -61,6 +64,7 @@ int state_create(StateHandle *handle, key_t key, const SimConfig *cfg) {
     st->belt2_shm_id = -1;
     st->belt2_sem_id = -1;
     st->kasa_mq_name[0] = '\0';
+    st->kasa_settle_sem_id = -1;
 
     st->sortownia_pid = getpid();
     st->kasa_pid = (pid_t)-1;
@@ -124,6 +128,64 @@ int state_connect(StateHandle *handle, int shm_id, int sem_id) {
     handle->shm = handle_shm;
     handle->state = (SharedState*)handle->shm.ptr;
     return 0;
+}
+
+static int read_env_nonneg_int(const char *name, int *out) {
+    const char *val = getenv(name);
+    if (val == NULL || *val == '\0') {
+        errno = EINVAL;
+        return -1;
+    }
+
+    errno = 0;
+    char *endptr = NULL;
+    long parsed = strtol(val, &endptr, 10);
+    if (errno != 0 || *endptr != '\0' || parsed < 0 || parsed > INT_MAX) {
+        errno = EINVAL;
+        return -1;
+    }
+
+    *out = (int)parsed;
+    return 0;
+}
+
+int state_export_env(const StateHandle *handle) {
+    if (handle == NULL || handle->shm.id < 0 || handle->sem.id < 0) {
+        errno = EINVAL;
+        return -1;
+    }
+
+    char buf[32];
+    snprintf(buf, sizeof(buf), "%d", handle->shm.id);
+    if (setenv("STATE_SHM_ID", buf, 1) == -1) {
+        log_pwarn("Cannot export STATE_SHM_ID env");
+        return -1;
+    }
+
+    snprintf(buf, sizeof(buf), "%d", handle->sem.id);
+    if (setenv("STATE_SEM_ID", buf, 1) == -1) {
+        log_pwarn("Cannot export STATE_SEM_ID env");
+        return -1;
+    }
+    return 0;
+}
+
+int state_connect_from_env(StateHandle *handle) {
+    if (handle == NULL) {
+        errno = EINVAL;
+        return -1;
+    }
+
+    int shm_id = -1;
+    int sem_id = -1;
+    if (read_env_nonneg_int("STATE_SHM_ID", &shm_id) == -1 ||
+        read_env_nonneg_int("STATE_SEM_ID", &sem_id) == -1) {
+        log_warn("Missing or invalid STATE_SHM_ID / STATE_SEM_ID env");
+        errno = EINVAL;
+        return -1;
+    }
+
+    return state_connect(handle, shm_id, sem_id);
 }
 
 int state_disconnect(StateHandle *handle) {

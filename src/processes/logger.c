@@ -33,6 +33,16 @@ int main(){
         exit(ERR_SIGNAL);
     }
 
+    // ignore SIGINT so we can drain mq 
+    struct sigaction sa_ign = {0};
+    sa_ign.sa_handler = SIG_IGN;
+    sigemptyset(&sa_ign.sa_mask);
+    sa_ign.sa_flags = 0;
+    if(sigaction(SIGINT, &sa_ign, NULL) == -1){
+        log_pfatal("Cannot ignore SIGINT");
+        exit(ERR_SIGNAL);
+    }
+
     // mq init
     mq_struct mq_logger;
     mq_logger.fd = -1;
@@ -59,9 +69,17 @@ int main(){
     char log_path[128];
     snprintf(log_path, sizeof(log_path), "%s%s_sortownia_odpadow.log", LOG_PATH, timestamp);
 
-    FILE *log_file = fopen(log_path, "a");
-    if(log_file == NULL){
+    int log_fd = open(log_path, O_WRONLY | O_CREAT | O_APPEND, 0600);
+    if(log_fd == -1){
         log_pfatal("Cannot open log file '%s'", log_path);
+        mq_disconnect(&mq_logger);
+        exit(ERR_LOG_OPEN);
+    }
+
+    FILE *log_file = fdopen(log_fd, "a");
+    if(log_file == NULL){
+        log_pfatal("Cannot wrap log file descriptor '%s'", log_path);
+        close(log_fd);
         mq_disconnect(&mq_logger);
         exit(ERR_LOG_OPEN);
     }

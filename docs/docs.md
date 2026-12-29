@@ -110,7 +110,20 @@ Bez niego konsument robiłby `sem_up(BELT_SEM_SPACE)` po każdym zdjętym odpadz
 
 ---
 
-## 5. Strumienie wyjścia i uruchamianie
+## 5. Komunikacja i synchronizacja z kasą (`KasaHandle`)
+
+Proces `kasa` komunikuje się z resztą symulacji przez dwa zasoby IPC zebrane w `KasaHandle` ([kasa.h](../include/kasa.h), [kasa_ipc.c](../src/common/kasa_ipc.c)):
+- **Kolejka POSIX `/sortownia_kasa_<PID>`** o rozmiarze komunikatu `sizeof(KasaMsg)` — przyjmuje binarne wiadomości `KASA_MSG_WASTE_REPORT` (od `P1`–`P3`), `KASA_MSG_SETTLE_REQ` (od śmieciarek) oraz `KASA_MSG_SHUTDOWN` (od `sortownia`).
+- **Jeden zestaw `S` semaforów System V (`settle_sem`)** — po jednym semaforze o indeksie `driver_id` (`0 .. S - 1`), zainicjalizowanym na `0` (operacje z flagą `0`, bez `SEM_UNDO`).
+
+### Dlaczego osobny semafor per kierowca (1 zestaw o rozmiarze `S`)?
+- **Brak błędnego wybudzenia (vs 1 wspólny semafor):** w hali wyładowczej mogą jednocześnie przebywać do 3 śmieciarki. Gdyby dwie z nich wysłały `KASA_MSG_SETTLE_REQ` i czekały na jednym wspólnym semaforze odpowiedzi, `sem_up()` po rozliczeniu kierowcy A mogłoby wybudzić kierowcę B, zanim `kasa` zdąży rozliczyć jego saldo. Osobny indeks `driver_id` gwarantuje, że `kasa_notify_settled(handle, driver_id)` budzi wyłącznie właściwego kierowcę.
+- **Brak problemu z limitem kolejek (vs osobna kolejka odpowiedzi POSIX per kierowca):** limit `/proc/sys/fs/mqueue/queues_max` w Linuksie często wynosi `256`, więc dla większego `S` zabrakłoby kolejek. Zestaw semaforów System V zajmuje w jądrze zawsze tylko **1 identyfikator IPC** (`1` wpis w `ipcs -s`), a limit semaforów w jednym zestawie (`SEMMSL`) to typowo `32000` (przy naszym `MAX_TRUCKS = 4096`).
+- **Brak *busy waiting* i zbędnej serializacji (vs dodatkowy mutex „okienka kasy”):** kierowca wysyła `KASA_MSG_SETTLE_REQ` do kolejki i natychmiast zasypia na `sem_down(&settle_sem, driver_id, 0)` (0% CPU), bez konieczności blokowania innych kierowców przed wysłaniem własnego żądania do kolejki.
+
+---
+
+## 6. Strumienie wyjścia i uruchamianie
 
 - **`logs/*.log`** — czysty raport z przebiegu symulacji (bez kodów ANSI), zapisywany wyłącznie przez `log_event()`.
 - **`stdout`** — kolorowany podgląd zdarzeń i komunikatów `log_stdout()` (wyciszalny przez `>/dev/null`).

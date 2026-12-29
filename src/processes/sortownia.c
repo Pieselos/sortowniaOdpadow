@@ -75,7 +75,7 @@ int main(int argc, char *argv[]) {
     }
 
     mq_struct logger_mq;
-    if (mq_create(&logger_mq) == -1) {
+    if (mq_create(&logger_mq, "/sortownia_logger", MAX_MSG_SIZE, MAX_MSG_COUNT) == -1) {
         log_pfatal("Cannot create logger mq");
         child_pids_free(&pids);
         exit(ERR_MSQCREATE);

@@ -6,6 +6,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/resource.h>
+#include <unistd.h>
 
 void sim_config_init_defaults(SimConfig *cfg) {
     cfg->time_scale      = SIM_DEFAULT_SCALE;
@@ -132,6 +134,27 @@ static int validate_config(const SimConfig *cfg) {
                 MAX_TRUCKS, cfg->truck_count);
         return -1;
     }
+
+    /* Total processes: sortownia + logger + kasa + dyspozytor + P4 + P1..P3 + S trucks */
+    long total_procs = (long)cfg->truck_count + SORTER_COUNT + 5L;
+#ifdef RLIMIT_NPROC
+    struct rlimit rl;
+    if (getrlimit(RLIMIT_NPROC, &rl) == 0 && rl.rlim_cur != RLIM_INFINITY &&
+        (rlim_t)total_procs > rl.rlim_cur) {
+        fprintf(stderr,
+                "Blad: wymagana liczba procesow (%ld) przekracza limit RLIMIT_NPROC (%lu).\n",
+                total_procs, (unsigned long)rl.rlim_cur);
+        return -1;
+    }
+#else
+    long max_procs = sysconf(_SC_CHILD_MAX);
+    if (max_procs > 0 && total_procs > max_procs) {
+        fprintf(stderr,
+                "Blad: wymagana liczba procesow (%ld) przekracza limit procesow uzytkownika (%ld).\n",
+                total_procs, max_procs);
+        return -1;
+    }
+#endif
     if (cfg->truck_max_mass < MAX_WASTE_UNIT_SIZE) {
         fprintf(stderr, "Blad: --truck-mass (M) musi byc >= %d (podano: %d).\n",
                 MAX_WASTE_UNIT_SIZE, cfg->truck_max_mass);

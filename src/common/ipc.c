@@ -13,8 +13,8 @@
 #include <string.h>
 #include <sys/shm.h>
 
-int mq_create(mq_struct *mq){
-    if (mq == NULL){
+int mq_create(mq_struct *mq, const char *prefix, long msg_size, long max_msgs){
+    if (mq == NULL || prefix == NULL || prefix[0] != '/' || msg_size <= 0 || max_msgs <= 0){
         errno = EINVAL;
         return -1;
     }
@@ -24,13 +24,19 @@ int mq_create(mq_struct *mq){
 
     struct mq_attr attr;
     attr.mq_flags = 0;
-    attr.mq_maxmsg = MAX_MSG_COUNT;
-    attr.mq_msgsize = MAX_MSG_SIZE;
+    attr.mq_maxmsg = max_msgs;
+    attr.mq_msgsize = msg_size;
     attr.mq_curmsgs = 0;
 
-    pid_t PID = getpid(); 
-    snprintf(mq->name, sizeof(mq->name), "/sortownia_odpadow_%d", PID);
-    mqd_t fd = mq_open(mq->name, O_CREAT | O_RDONLY, 0600, &attr);
+    pid_t pid = getpid();
+    int written = snprintf(mq->name, sizeof(mq->name), "%s_%d", prefix, (int)pid);
+    if (written < 0 || (size_t)written >= sizeof(mq->name)){
+        mq->name[0] = '\0';
+        errno = ENAMETOOLONG;
+        return -1;
+    }
+
+    mqd_t fd = mq_open(mq->name, O_CREAT | O_EXCL | O_RDONLY, 0600, &attr);
     if (fd == (mqd_t)-1){
         log_pwarn("Cannot create message queue '%s'", mq->name);
         mq->name[0] = '\0';
@@ -109,6 +115,40 @@ int mq_write_prio(const mq_struct *mq, const char *buffer, unsigned int priority
 
     return 0;
 
+}
+
+int mq_write_binary_prio(const mq_struct *mq, const void *data, size_t size, unsigned int priority){
+    if(mq == NULL || data == NULL || size == 0 || mq->fd == (mqd_t)-1){
+        errno = EINVAL;
+        return -1;
+    }
+    if(mq_send(mq->fd, (const char*)data, size, priority) == -1){
+        if(errno != EINTR && errno != EAGAIN){
+            log_pwarn("Cannot send message to mq '%s' (fd=%d)", mq->name, (int)mq->fd);
+        }
+        return -1;
+    }
+
+    return 0;
+}
+
+int mq_write_binary(const mq_struct *mq, const void *data, size_t size){
+    return mq_write_binary_prio(mq,data,size,0);
+}
+
+ssize_t mq_read_binary(const mq_struct *mq, void *buffer, size_t buff_size){
+    if(mq == NULL || mq->fd == (mqd_t)-1 || buffer == NULL || buff_size == 0){
+        errno = EINVAL;
+        return -1;
+    }
+    ssize_t msg_len = mq_receive(mq->fd, buffer, buff_size, NULL);
+    if(msg_len == -1){
+        if (errno != EINTR && errno != EAGAIN){
+            log_pwarn("Cannot receive message from mq '%s' (fd=%d)", mq->name, (int)mq->fd);
+        }
+        return -1;
+    }
+    return msg_len;
 }
 
 int mq_connect(mq_struct *mq, const char *name, int flags){
@@ -403,3 +443,4 @@ int sem_destroy(sem_struct *sem){
     }
     return 0;
 }
+

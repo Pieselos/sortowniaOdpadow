@@ -15,11 +15,14 @@ typedef struct mq_struct {
 // MQ declarations
 
 /**
- * @brief Creates a new POSIX message queue named "/sortownia_odpadow_<PID>" (O_CREAT | O_RDONLY).
+ * @brief Creates a new POSIX message queue named "<prefix>_<PID>" (O_CREAT | O_EXCL | O_RDONLY, 0600).
  * @param mq Output pointer to mq_struct to initialize.
+ * @param prefix Queue name prefix starting with '/' (e.g. "/sortownia_logger" or "/sortownia_kasa").
+ * @param msg_size Maximum size of a single message in bytes (> 0).
+ * @param max_msgs Maximum number of queued messages (> 0).
  * @return 0 on success, or -1 on error (sets errno).
  */
-int mq_create(mq_struct *mq);
+int mq_create(mq_struct *mq, const char *prefix, long msg_size, long max_msgs);
 
 /**
  * @brief Closes and unlinks a POSIX message queue (parent process cleanup).
@@ -53,6 +56,34 @@ int mq_write(const mq_struct *mq, const char *buffer);
  * @return 0 on success, or -1 on error (sets errno).
  */
 int mq_write_prio(const mq_struct *mq, const char *buffer, unsigned int priority);
+
+/**
+ * @brief Sends a fixed-size binary payload to the queue with default FIFO priority (0).
+ * @param mq Pointer to an open mq_struct.
+ * @param data Pointer to the binary data to send.
+ * @param size Number of bytes to send (> 0).
+ * @return 0 on success, or -1 on error (sets errno).
+ */
+int mq_write_binary(const mq_struct *mq, const void *data, size_t size);
+
+/**
+ * @brief Sends a fixed-size binary payload to the queue with a specified priority.
+ * @param mq Pointer to an open mq_struct.
+ * @param data Pointer to the binary data to send.
+ * @param size Number of bytes to send (> 0).
+ * @param priority Message priority (0 = lowest; higher values are delivered first).
+ * @return 0 on success, or -1 on error (sets errno).
+ */
+int mq_write_binary_prio(const mq_struct *mq, const void *data, size_t size, unsigned int priority);
+
+/**
+ * @brief Receives a binary message from the queue without adding a null terminator.
+ * @param mq Pointer to an open mq_struct.
+ * @param buffer Destination buffer (must be at least the queue's mq_msgsize bytes).
+ * @param buff_size Size of destination buffer in bytes (> 0).
+ * @return Number of bytes received (>= 0) on success, or -1 on error (sets errno).
+ */
+ssize_t mq_read_binary(const mq_struct *mq, void *buffer, size_t buff_size);
 
 /**
  * @brief Opens an existing POSIX message queue by name (child processes).
